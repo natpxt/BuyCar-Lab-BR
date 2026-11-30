@@ -1,12 +1,12 @@
 # BuyCar Lab - BR — Guia Funcional da Aplicação
 
-> Base auditada v1.1.0 com adendos as-built da v1.2.0 à v1.4.0
+> Base auditada v1.1.0 com adendos as-built da v1.2.0 à v1.4.1
 
 > Documento: APPLICATION_GUIDE
 >
 > Revisão do documento: 1.1.0
 >
-> Aplicação descrita: 1.4.0 (base auditada 1.1.0 + adendos)
+> Aplicação descrita: 1.4.1 (base auditada 1.1.0 + adendos)
 >
 > Commit base auditado: 63e48ad
 >
@@ -934,4 +934,4 @@ Futuras alterações não devem quebrar estas regras confirmadas:
 | 1.0.8 | 1.4.0 local | 2026-10-12 | Registra perfil, foto privada, edição da conta e limpeza da garagem nas configurações. |
 | 1.0.9 | 1.4.0 local | 2026-10-12 | Registra consulta antes da edição, prévia da foto, confirmação do salvamento e miniatura corrigida. |
 | 1.0.10 | 1.4.0 | 2026-10-12 | Promove o comportamento da conta à release oficial. |
-| 1.1.0 | Ramo de conferência da CCB | 2026-11-30 | Registra os modos de financiamento, o resumo da CCB, os vencimentos e o ajuste na detecção de conflitos JSONB. |
+| 1.1.0 | 1.4.1 | 2026-11-30 | Registra os modos de financiamento, o resumo da CCB, os vencimentos e o ajuste na detecção de conflitos JSONB. |

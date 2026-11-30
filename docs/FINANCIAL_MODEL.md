@@ -6,6 +6,8 @@
 >
 > Aplicação auditada: 1.1.0
 >
+> Regra de conferência da CCB incluída na v1.4.1
+>
 > Commit base auditado: 63e48ad
 >
 > Data da auditoria: 2026-10-11
@@ -562,4 +564,4 @@ Estas limitações descrevem a planilha e não são comportamentos desejados par
 | Revisão | Aplicação auditada | Data | Alterações |
 | --- | --- | --- | --- |
 | 1.0.0 | 1.1.0 (`63e48ad`) | 2026-10-11 | Início da governança formal; separação entre norma, implementação, roadmap e planilha; consolidação normativa do valor financiado e PRICE; correções de TCO econômico, estratégias, excedentes, correção monetária e classificação do arredondamento. |
-| 1.1.0 | Ramo de conferência da CCB | 2026-11-30 | Define cronograma de prestação fixa informada, taxa mensal implícita, despesas por forma de pagamento e CET anual por dias corridos. |
+| 1.1.0 | 1.4.1 (conferência da CCB) | 2026-11-30 | Define cronograma de prestação fixa informada, taxa mensal implícita, despesas por forma de pagamento e CET anual por dias corridos. |

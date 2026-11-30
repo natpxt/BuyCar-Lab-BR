@@ -4,7 +4,7 @@
 >
 > Revisão do documento: 1.1.0
 >
-> Aplicação descrita: 1.4.0 (base auditada 1.1.0 + adendos v1.2 a v1.4)
+> Aplicação descrita: 1.4.1 (base auditada 1.1.0 + adendos da v1.2.0 à v1.4.1)
 >
 > Commit base auditado: 63e48ad
 >
@@ -618,4 +618,4 @@ Até essas definições serem aprovadas, funcionalidades dependentes não podem 
 | 1.0.9 | 1.4.0 local | 2026-10-12 | Define foto de perfil, edição dos dados da conta e limpeza da garagem na tela de configurações. |
 | 1.0.10 | 1.4.0 local | 2026-10-12 | Exige modo de consulta, edição explícita e confirmação antes de salvar nome, email, senha ou foto. |
 | 1.0.11 | 1.4.0 | 2026-10-12 | Promove o fluxo de configurações à release oficial. |
-| 1.1.0 | Ramo de conferência da CCB | 2026-11-30 | Define o modo CCB, as formas de pagamento das despesas, a conferência de CET e a compatibilidade com configurações anteriores. |
+| 1.1.0 | 1.4.1 | 2026-11-30 | Define o modo CCB, as formas de pagamento das despesas, a conferência de CET e a compatibilidade com configurações anteriores. |
