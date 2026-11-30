@@ -146,7 +146,7 @@ function SummaryCard({ option, winner }: {
             <div><dt>Prazo original</dt><dd>{metrics.scenario.originalTermMonths} meses</dd></div>
             <div><dt>Prazo efetivo</dt><dd>{metrics.scenario.effectiveTermMonths} meses</dd></div>
             <div><dt>Total desembolsado</dt><dd>{formatCurrency(metrics.scenario.totalDisbursed)}</dd></div>
-            <div><dt>Juros totais</dt><dd>{formatCurrency(metrics.scenario.totalInterest)}</dd></div>
+            <div><dt>{result.financing?.contract ? 'Juros totais estimados' : 'Juros totais'}</dt><dd>{formatCurrency(metrics.scenario.totalInterest)}</dd></div>
           </dl>
         </>
       )}

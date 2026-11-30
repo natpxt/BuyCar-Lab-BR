@@ -361,6 +361,18 @@ describe('laboratório do financiamento', () => {
     ).headers).toContain('Amortização da parcela')
   })
 
+  it('acrescenta vencimentos e origem no CSV da CCB mensal e anual', () => {
+    const schedule = createComparison().none.schedule
+    const contract = { firstDueDate: '2026-12-31', paymentEstimated: false, months: schedule.length }
+    const monthly = createMonthlyCsvData(schedule, { start: 2, end: 2 }, contract)
+    const annual = createAnnualCsvData(aggregateScheduleAnnually(schedule), { start: 1, end: 1 }, {
+      ...contract, paymentEstimated: true,
+    })
+    expect(monthly.headers.slice(-2)).toEqual(['Vencimento', 'Origem'])
+    expect(monthly.rows[0].slice(-2)).toEqual(['31/01/2027', 'Prestação da CCB. Juros e saldos estimados.'])
+    expect(annual.rows[0].slice(-2)).toEqual(['31/12/2026 a 30/11/2027', 'Prestações, juros e saldos estimados.'])
+  })
+
   it('gera o CSV a partir do cenário explicitamente escolhido', () => {
     const comparison = createComparison()
     const baseline = createMonthlyCsvData(

@@ -10,6 +10,12 @@ import {
   type PriceStrategyComparison,
 } from '../domain/financing'
 import {
+  calculateContractFinancing,
+  validateContractFinancing,
+  type ContractFinancingResult,
+  type ContractInput,
+} from '../domain/contractFinancing'
+import {
   calculateOperationalSavings,
   calculateVehicleTco,
   type CostByPeriod,
@@ -32,6 +38,7 @@ export interface CandidateFinancingInput {
   readonly strategy: ExtraPaymentStrategy
   readonly extraPaymentSchedule?: ExtraPaymentSchedule
   readonly periodicCharges?: readonly PeriodicCharge[]
+  readonly contract?: ContractInput
 }
 
 export interface AppState {
@@ -72,6 +79,7 @@ export interface CandidateFinancingResult {
   readonly financedAmount: ReturnType<typeof calculateFinancedAmount>
   readonly comparison: PriceStrategyComparison
   readonly selectedScenario: PriceStrategyComparison[ExtraPaymentStrategy]
+  readonly contract?: ContractFinancingResult
 }
 
 export class AppStateError extends Error {
@@ -322,19 +330,23 @@ export function calculateSelectedVehicleComparison(
 function validateCandidateFinancing(
   financing: CandidateFinancingInput,
 ): void {
-  const financedAmount = calculateFinancedAmount(financing.purchase)
-  if (financedAmount.amount <= 0) {
+  if (financing.contract !== undefined) {
+    if (!isRecord(financing.purchase)) throw new AppStateError('dados da compra inválidos')
+    validateContractFinancing({ ...financing, contract: financing.contract })
+  }
+  const principal = financing.contract?.principal ?? calculateFinancedAmount(financing.purchase).amount
+  if (principal <= 0) {
     throw new AppStateError(
       'o valor financiado deve ser maior que zero para uma simulação PRICE',
     )
   }
   const issues = validatePriceFinancingScenarioInput({
-    principal: financedAmount.amount,
+    principal,
     termMonths: financing.termMonths,
     rate: financing.rate,
     strategy: financing.strategy,
     extraPaymentSchedule: financing.extraPaymentSchedule,
-    periodicCharges: financing.periodicCharges,
+    periodicCharges: financing.contract ? undefined : financing.periodicCharges,
   })
   if (issues.length > 0) {
     throw new AppStateError(issues.map((issue) => issue.message).join('; '))
@@ -354,8 +366,11 @@ export function calculateCandidateFinancing(
     throw new AppStateError(`financiamento não configurado: ${candidateId}`)
   }
 
-  const financedAmount = calculateFinancedAmount(financing.purchase)
-  const comparison = comparePriceStrategies({
+  const contract = financing.contract === undefined ? undefined
+    : calculateContractFinancing({ ...financing, contract: financing.contract })
+  const financedAmount = contract === undefined ? calculateFinancedAmount(financing.purchase)
+    : { amount: contract.contract.principal, source: 'manual' as const }
+  const comparison = contract?.comparison ?? comparePriceStrategies({
     principal: financedAmount.amount,
     termMonths: financing.termMonths,
     rate: financing.rate,
@@ -368,6 +383,7 @@ export function calculateCandidateFinancing(
     financedAmount,
     comparison,
     selectedScenario: comparison[financing.strategy],
+    ...(contract && { contract }),
   }
 }
 

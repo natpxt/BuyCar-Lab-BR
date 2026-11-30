@@ -134,4 +134,37 @@ describe('garagem remota', () => {
       .rejects.toBeInstanceOf(RemoteGarageConflictError)
     expect(rows.vehicles[0].vehicle_data).toEqual(vehicles[1])
   })
+
+  it('salva e relê a CCB mesmo com chaves JSONB reordenadas', async () => {
+    const { client, rows, calls } = fakeClient()
+    const first: AppState = {
+      ...createInitialAppState(),
+      candidates: [{ id: 'candidate', vehicle: vehicles[3] }],
+      financingByCandidateId: {
+        candidate: {
+          purchase: { price: 118000, additionalDownPayment: 44000 },
+          rate: { value: 0.0155, periodicity: 'monthly' },
+          termMonths: 60,
+          strategy: 'none',
+          contract: {
+            netCredit: 74000, principal: 77993.19, payment: 2004.27,
+            releaseDate: undefined, firstDueDate: '2026-12-18',
+            expenses: [{ category: 'iof', amount: 2476.65, payment: 'financed' }],
+          },
+        },
+      },
+    }
+    await saveRemoteGarage(client, 'user-1', createInitialAppState(), first)
+    const serialized = JSON.stringify(rows.financing_configs[0].financing_input, (_key, value) => (
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)))
+        : value
+    ))
+    rows.financing_configs[0].financing_input = JSON.parse(serialized)
+    calls.length = 0
+    const next = { ...first, selectedFinancingCandidateId: 'candidate' }
+    await saveRemoteGarage(client, 'user-1', first, next)
+    expect(calls.map(({ table }) => table)).toEqual(['garage_settings'])
+    expect(await loadRemoteGarage(client, 'user-1')).toEqual(next)
+  })
 })

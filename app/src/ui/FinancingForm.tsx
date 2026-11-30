@@ -10,6 +10,7 @@ import {
   type PeriodicChargeRow,
 } from './financingFormModel'
 import { CurrencyInput } from './CurrencyInput'
+import { ContractFinancingFields } from './ContractFinancingFields'
 import { ArrowLeftRight, CalendarClock, CalendarRange, Calculator, CirclePlus, FileSignature, HandCoins, Percent, Plus, Repeat, ShoppingBag, SlidersHorizontal, Tag, Trash2, TrendingDown, Wallet, type LucideIcon } from 'lucide-react'
 import { AppIcon } from './AppIcon'
 import { SectionHeader } from './SectionHeader'
@@ -61,6 +62,7 @@ export function FinancingForm({
   const [form, setForm] = useState(() => createFinancingFormState(initialValue, suggestedPrice))
   const [error, setError] = useState<string | null>(null)
   const [choosingAmortization, setChoosingAmortization] = useState(false)
+  const isContract = form.mode === 'contract'
 
   useEffect(() => {
     setForm(createFinancingFormState(initialValue, suggestedPrice))
@@ -114,6 +116,12 @@ export function FinancingForm({
     <form className="financing-config-form" onSubmit={submit}>
       {error && <div className="alert alert-error">{error}</div>}
 
+      <div role="group" aria-label="Modo do financiamento" className="segmented-control">
+        <button type="button" className={!isContract ? 'active' : ''} aria-pressed={!isContract} onClick={() => update('mode', 'simple')}>Simulação simples</button>
+        <button type="button" className={isContract ? 'active' : ''} aria-pressed={isContract} onClick={() => update('mode', 'contract')}>Conferir com a CCB</button>
+      </div>
+      {!isContract && initialValue?.contract && <p className="field-help">Salvar no modo simples substitui a configuração da CCB deste veículo.</p>}
+
       <div className="financing-core-grid">
       <fieldset className="form-section financing-purchase financing-config-card">
         <legend>Compra</legend>
@@ -121,10 +129,12 @@ export function FinancingForm({
         <div className="form-grid form-grid-four">
           <div className="icon-field"><AppIcon icon={Tag} /><CurrencyInput label="Preço" value={form.price} onChange={(value) => update('price', value)} /></div>
           <div className="icon-field"><AppIcon icon={ArrowLeftRight} /><CurrencyInput label="Valor de troca" value={form.tradeInValue} onChange={(value) => update('tradeInValue', value)} /></div>
-          <div className="icon-field"><AppIcon icon={HandCoins} /><CurrencyInput label="Entrada adicional" value={form.additionalDownPayment} onChange={(value) => update('additionalDownPayment', value)} /></div>
-          <div className="icon-field"><AppIcon icon={CirclePlus} /><CurrencyInput label="Custos financiados" value={form.financedCosts} onChange={(value) => update('financedCosts', value)} /></div>
+          <div className="icon-field"><AppIcon icon={HandCoins} /><CurrencyInput label={isContract ? 'Entrada em dinheiro' : 'Entrada adicional'} value={form.additionalDownPayment} onChange={(value) => update('additionalDownPayment', value)} /></div>
+          {!isContract && <div className="icon-field"><AppIcon icon={CirclePlus} /><CurrencyInput label="Custos financiados" value={form.financedCosts} onChange={(value) => update('financedCosts', value)} /></div>}
         </div>
-        {form.price.trim() ? (
+        {isContract ? (
+          <p className="field-help">Informe o preço para conferir a composição do crédito líquido. Use o valor de troca quando um veículo fizer parte do pagamento.</p>
+        ) : form.price.trim() ? (
           <p className="field-help">O valor financiado será calculado automaticamente com preço, troca, entrada e custos financiados.</p>
         ) : (
           <div className="form-grid">
@@ -138,13 +148,17 @@ export function FinancingForm({
         <legend>Contrato PRICE</legend>
         <SectionHeader icon={FileSignature} title="Condições financeiras" />
         <div className="form-grid">
-          <Input icon={Percent} label="Taxa efetiva" suffix="%" value={form.ratePercent} onChange={(value) => update('ratePercent', value)} />
-          <label className="field"><span><AppIcon icon={CalendarClock} />Periodicidade</span><select value={form.ratePeriodicity} onChange={(event) => update('ratePeriodicity', event.target.value as FinancingFormState['ratePeriodicity'])}><option value="monthly">Mensal</option><option value="annual">Anual</option></select></label>
+          {!isContract && <>
+            <Input icon={Percent} label="Taxa efetiva de juros" suffix="%" value={form.ratePercent} onChange={(value) => update('ratePercent', value)} />
+            <label className="field"><span><AppIcon icon={CalendarClock} />Periodicidade</span><select value={form.ratePeriodicity} onChange={(event) => update('ratePeriodicity', event.target.value as FinancingFormState['ratePeriodicity'])}><option value="monthly">Mensal</option><option value="annual">Anual</option></select></label>
+          </>}
           <Input icon={CalendarRange} label="Prazo" suffix="meses" value={form.termMonths} onChange={(value) => update('termMonths', value)} />
           <label className="field field-wide"><span><AppIcon icon={SlidersHorizontal} />Estratégia selecionada</span><select value={form.strategy} onChange={(event) => update('strategy', event.target.value as ExtraPaymentStrategy)}>{Object.entries(strategyLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         </div>
       </fieldset>
       </div>
+
+      {isContract && <ContractFinancingFields form={form.contract} onChange={(value) => update('contract', value)} />}
 
       <fieldset aria-label="Planos de amortização" className="form-section financing-plans financing-config-card financing-config-card-wide">
         <div className="fieldset-heading">
@@ -214,7 +228,7 @@ export function FinancingForm({
         </div>
       </fieldset>
 
-      <fieldset aria-label="Cobranças periódicas" className="form-section financing-charges financing-config-card financing-config-card-wide">
+      {!isContract && <fieldset aria-label="Cobranças periódicas" className="form-section financing-charges financing-config-card financing-config-card-wide">
         <div className="fieldset-heading"><SectionHeader icon={Wallet} title="Cobranças periódicas" description="Seguros e tarifas entram no desembolso sem aumentar o principal." /><span className="configuration-count">{form.periodicCharges.length} cobrança(s)</span><button type="button" className="button button-small button-secondary" onClick={() => update('periodicCharges', [...form.periodicCharges, { key: rowKey(), description: '', amount: '', startPeriod: '', endPeriod: '', frequencyMonths: '1' }])}><AppIcon icon={Plus} size={16} />Adicionar cobrança</button></div>
         {form.periodicCharges.length === 0 && <div className="compact-empty-state"><strong>Nenhuma cobrança configurada</strong><span>Adicione somente valores que saem do caixa durante o contrato.</span></div>}
         <div className="repeat-list">
@@ -229,7 +243,7 @@ export function FinancingForm({
             </article>
           ))}
         </div>
-      </fieldset>
+      </fieldset>}
 
       <div className="form-actions financing-form-actions"><span>Salve para atualizar o resumo e as análises com estes valores.</span><button className="button button-primary" type="submit"><AppIcon icon={Calculator} size={16} />Salvar e calcular financiamento</button></div>
     </form>

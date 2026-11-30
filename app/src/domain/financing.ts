@@ -54,11 +54,13 @@ export interface PriceFinancingScenarioInput extends PriceFinancingInput {
   readonly strategy: ExtraPaymentStrategy
   readonly extraPaymentSchedule?: ExtraPaymentSchedule
   readonly periodicCharges?: readonly PeriodicCharge[]
+  readonly fixedContractPayment?: number
 }
 
 export interface PriceStrategyComparisonInput extends PriceFinancingInput {
   readonly extraPaymentSchedule?: ExtraPaymentSchedule
   readonly periodicCharges?: readonly PeriodicCharge[]
+  readonly fixedContractPayment?: number
 }
 
 export interface FinancedAmountInput {
@@ -521,6 +523,9 @@ export function validatePriceFinancingScenarioInput(
   }
   issues.push(...validateExtraPaymentSchedule(scenario.extraPaymentSchedule))
   issues.push(...validatePeriodicCharges(scenario.periodicCharges))
+  if (scenario.fixedContractPayment !== undefined) {
+    validateNumber(issues, 'fixedContractPayment', scenario.fixedContractPayment, { positive: true })
+  }
   return issues
 }
 
@@ -630,7 +635,7 @@ export function calculateMonthlyEffectiveRate(rate: EffectiveRate): number {
   )
 }
 
-function calculateInitialPayment(
+export function calculateInitialPayment(
   principal: number,
   monthlyRate: number,
   termMonths: number,
@@ -729,34 +734,47 @@ function calculateValidatedPriceScenario(
 ): PriceFinancingResult {
 
   const monthlyRate = calculateMonthlyEffectiveRate(input.rate)
-  const initialPayment = calculateInitialPayment(
+  const initialPayment = input.fixedContractPayment ?? calculateInitialPayment(
     input.principal,
     monthlyRate,
     input.termMonths,
   )
   const schedule: PriceScheduleEntry[] = []
   let balance = input.principal
+  let hasAppliedExtra = false
 
   for (let period = 1; period <= input.termMonths; period += 1) {
     const openingBalance = balance
     const remainingPeriods = input.termMonths - period + 1
-    const scheduledPayment = input.strategy === 'reducePayment'
+    const usesOfficialPayment = input.fixedContractPayment !== undefined && !hasAppliedExtra
+    const scheduledPayment = input.strategy === 'reducePayment' && !usesOfficialPayment
       ? calculateInitialPayment(
           openingBalance,
           monthlyRate,
           remainingPeriods,
         )
       : initialPayment
+    // Use the present value of remaining fixed installments to avoid
+    // compounding floating-point residue over long contracts.
+    const projectedBalance = usesOfficialPayment
+      ? Math.min(openingBalance, initialPayment * (monthlyRate === 0
+        ? remainingPeriods - 1
+        : -Math.expm1(-(remainingPeriods - 1) * Math.log1p(monthlyRate)) / monthlyRate))
+      : undefined
     const interest = assertFiniteResult(
       `schedule.${period}.interest`,
-      openingBalance * monthlyRate,
+      projectedBalance === undefined
+        ? openingBalance * monthlyRate
+        : scheduledPayment - (openingBalance - projectedBalance),
     )
     const scheduledPrincipal = assertFiniteResult(
       `schedule.${period}.principalAmortizedByPayment`,
-      scheduledPayment - interest,
+      projectedBalance === undefined
+        ? scheduledPayment - interest
+        : openingBalance - projectedBalance,
     )
 
-    if (scheduledPrincipal <= 0) {
+    if (scheduledPrincipal <= 0 && projectedBalance === undefined) {
       throw new FinancingValidationError([{
         field: `schedule.${period}.principalAmortizedByPayment`,
         code: 'invalidCalculation',
@@ -767,7 +785,7 @@ function calculateValidatedPriceScenario(
     let principalAmortizedByPayment = period === input.termMonths
       ? openingBalance
       : Math.min(scheduledPrincipal, openingBalance)
-    let balanceAfterPayment = openingBalance - principalAmortizedByPayment
+    let balanceAfterPayment = projectedBalance ?? openingBalance - principalAmortizedByPayment
     if (isFloatingPointZero(
       balanceAfterPayment,
       openingBalance,
@@ -778,7 +796,7 @@ function calculateValidatedPriceScenario(
     }
     const contractualPayment = assertFiniteResult(
       `schedule.${period}.contractualPayment`,
-      interest + principalAmortizedByPayment,
+      usesOfficialPayment ? scheduledPayment : interest + principalAmortizedByPayment,
     )
     const requestedExtraPayment = input.strategy === 'none'
       ? 0
@@ -831,6 +849,7 @@ function calculateValidatedPriceScenario(
       closingBalance,
     })
     balance = closingBalance
+    hasAppliedExtra ||= principalAmortizedByExtraPayment > 0
 
     if (balance === 0) {
       break

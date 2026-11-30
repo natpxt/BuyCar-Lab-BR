@@ -4,6 +4,7 @@ import type {
   PriceScheduleEntry,
   PriceStrategyComparison,
 } from '../domain/financing'
+import { contractDueDate } from '../domain/contractFinancing'
 
 export type AmortizationTableView = 'monthly' | 'annual'
 export type AmortizationTableScenario = ExtraPaymentStrategy
@@ -50,6 +51,38 @@ export interface FinancingChartEntry {
 export interface ScheduleCsvData {
   readonly headers: readonly string[]
   readonly rows: readonly (readonly (string | number)[])[]
+}
+
+interface ContractScheduleDetails {
+  readonly firstDueDate?: string
+  readonly paymentEstimated: boolean
+  readonly months: number
+}
+
+export function formatContractDueRange(firstDueDate: string | undefined, first: number, last = first): string {
+  if (!firstDueDate) return '—'
+  const format = (period: number) => contractDueDate(firstDueDate, period).split('-').reverse().join('/')
+  return first === last ? format(first) : `${format(first)} a ${format(last)}`
+}
+
+function appendContractColumns(
+  data: ScheduleCsvData,
+  contract: ContractScheduleDetails | undefined,
+  annual: boolean,
+): ScheduleCsvData {
+  if (contract === undefined) return data
+  const origin = contract.paymentEstimated
+    ? (annual ? 'Prestações, juros e saldos estimados.' : 'Prestação, juros e saldos estimados.')
+    : (annual ? 'Prestações da CCB. Juros e saldos estimados.' : 'Prestação da CCB. Juros e saldos estimados.')
+  return {
+    headers: [...data.headers, annual ? 'Vencimentos' : 'Vencimento', 'Origem'],
+    rows: data.rows.map(([index, ...values]) => {
+      const first = annual ? (Number(index) - 1) * 12 + 1 : Number(index)
+      const last = annual ? Math.min(first + 11, contract.months) : first
+      return [index, ...values.map((value) => typeof value === 'number' ? Number(value.toFixed(2)) : value),
+        formatContractDueRange(contract.firstDueDate, first, last), origin]
+    }),
+  }
 }
 
 function normalizeComparisonResidue(
@@ -222,9 +255,10 @@ export function buildFinancingChartData(
 export function createMonthlyCsvData(
   schedule: readonly PriceScheduleEntry[],
   range: ScheduleRange,
+  contract?: ContractScheduleDetails,
 ): ScheduleCsvData {
   const entries = filterMonthlySchedule(schedule, range)
-  return {
+  return appendContractColumns({
     headers: [
       'Período',
       'Saldo inicial',
@@ -247,15 +281,16 @@ export function createMonthlyCsvData(
       entry.totalPayment,
       entry.closingBalance,
     ]),
-  }
+  }, contract, false)
 }
 
 export function createAnnualCsvData(
   schedule: readonly AnnualScheduleEntry[],
   range: ScheduleRange,
+  contract?: ContractScheduleDetails,
 ): ScheduleCsvData {
   const entries = filterAnnualSchedule(schedule, range)
-  return {
+  return appendContractColumns({
     headers: [
       'Ano',
       'Saldo inicial',
@@ -278,7 +313,7 @@ export function createAnnualCsvData(
       entry.totalPayment,
       entry.closingBalance,
     ]),
-  }
+  }, contract, true)
 }
 
 function escapeCsvCell(value: string | number): string {

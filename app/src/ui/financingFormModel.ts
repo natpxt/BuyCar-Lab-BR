@@ -1,4 +1,5 @@
 import type { CandidateFinancingInput } from '../application/appState'
+import { buildContractFromForm, createContractFormState, type ContractFormState } from './contractFinancingForm'
 import type {
   EffectiveRatePeriodicity,
   ExtraPaymentStrategy,
@@ -33,6 +34,8 @@ export interface PeriodicChargeRow {
 }
 
 export interface FinancingFormState {
+  readonly mode: 'simple' | 'contract'
+  readonly contract: ContractFormState
   readonly price: string
   readonly tradeInValue: string
   readonly additionalDownPayment: string
@@ -58,6 +61,8 @@ export function createFinancingFormState(
 ): FinancingFormState {
   const recurring = financing?.extraPaymentSchedule?.recurring
   return {
+    mode: financing?.contract ? 'contract' : 'simple',
+    contract: createContractFormState(financing),
     price: numberToInput(
       financing === undefined ? suggestedPrice : financing.purchase.price,
     ),
@@ -108,7 +113,14 @@ export function buildFinancingFromForm(
   form: FinancingFormState,
 ): CandidateFinancingInput {
   const price = parseOptionalPtBrNumber(form.price, 'Preço')
-  const purchase = price === undefined
+  const isContract = form.mode === 'contract'
+  const purchase = isContract
+    ? {
+        price,
+        tradeInValue: parseOptionalPtBrNumber(form.tradeInValue, 'Valor de troca'),
+        additionalDownPayment: parseOptionalPtBrNumber(form.additionalDownPayment, 'Entrada em dinheiro'),
+      }
+    : price === undefined
     ? {
         manualAmount: parsePtBrNumber(
           form.manualAmount,
@@ -191,8 +203,10 @@ export function buildFinancingFromForm(
   return {
     purchase,
     rate: {
-      value: percentageInputToDecimal(form.ratePercent, 'Taxa efetiva'),
-      periodicity: form.ratePeriodicity,
+      value: isContract
+        ? percentageInputToDecimal(form.contract.ratePercent, 'Juros remuneratórios mensais')
+        : percentageInputToDecimal(form.ratePercent, 'Taxa efetiva'),
+      periodicity: isContract ? 'monthly' : form.ratePeriodicity,
     },
     termMonths: parsePtBrNumber(form.termMonths, 'Prazo'),
     strategy: form.strategy,
@@ -201,7 +215,8 @@ export function buildFinancingFromForm(
       || recurring !== undefined
       ? { oneTime, recurring, manualReplacements }
       : undefined,
-    periodicCharges: form.periodicCharges.length > 0
+    ...(isContract && { contract: buildContractFromForm(form.contract) }),
+    periodicCharges: !isContract && form.periodicCharges.length > 0
       ? form.periodicCharges.map((charge) => ({
           description: charge.description.trim(),
           amount: parsePtBrNumber(charge.amount, 'Valor da cobrança'),

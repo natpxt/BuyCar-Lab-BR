@@ -2,7 +2,7 @@
 
 > Documento: PRODUCT_SPEC
 >
-> Revisão do documento: 1.0.11
+> Revisão do documento: 1.1.0
 >
 > Aplicação descrita: 1.4.0 (base auditada 1.1.0 + adendos v1.2 a v1.4)
 >
@@ -228,6 +228,8 @@ A simulação pertence à única opção selecionada na área Financiamento e ut
 
 ### 7.2 Valor financiado
 
+As regras desta seção valem na **Simulação simples**, que também é o modo das configurações antigas.
+
 A precedência segue a regra normativa da seção 4.4 de `FINANCIAL_MODEL.md`. Os casos históricos `C-10` e `C-11` registram a origem dessa decisão, sem substituir a regra normativa:
 
 ```text
@@ -248,11 +250,19 @@ O sistema de amortização do contrato é independente da estratégia aplicada a
 - Valor disponível na v1.x: `PRICE`.
 - `SAC` pertence ao roadmap e não possui controle na interface atual.
 
-A prestação PRICE é calculada pelo motor financeiro conforme `FINANCIAL_MODEL.md`. O valor da primeira prestação é resultado, não entrada. Períodos são índices mensais; não há data de início, competência, vencimento ou calendário contratual real.
+A prestação PRICE da simulação simples é calculada pelo motor financeiro conforme `FINANCIAL_MODEL.md`. Os períodos desse modo são índices mensais.
+
+### 7.3.1 Conferir com a CCB
+
+O modo CCB aceita contratos com prestação mensal fixa. O usuário informa principal, crédito líquido, prestação oficial, juros remuneratórios e prazo. CET mensal e anual do banco, data de liberação e primeiro vencimento são opcionais. Sem ambas as datas, o CET estimado fica indisponível. Contratos com parcelas variáveis ou balão exigem um cronograma próprio.
+
+Cada despesa recebe categoria e uma forma de pagamento: financiada, à vista, cobrança única ou recorrente. O usuário indica quais despesas pagas à parte são vinculadas à operação de crédito. O resumo compara valores informados e calculados e discrimina prestações, despesas pagas à parte, entrada, troca, desembolso em dinheiro e total da aquisição. Os cenários de aporte, os juros e os saldos usam a estimativa descrita no modelo financeiro. Tabela e CSV registram vencimentos quando informados e indicam a origem dos valores.
+
+O contrato pertence à configuração de financiamento da opção. A garagem local e a conta armazenam os mesmos parâmetros opcionais, sem guardar documentos ou resultados derivados.
 
 ### 7.4 Taxa, prazo e correção
 
-A interface deve nomear o campo como **taxa efetiva mensal** ou **taxa efetiva anual**, conforme a periodicidade selecionada. A taxa contém:
+Na simulação simples, a interface identifica o campo como **taxa efetiva de juros** e mostra a periodicidade selecionada. A taxa contém:
 
 - `value`: percentual informado pelo usuário;
 - `periodicity`: `monthly` ou `annual`.
@@ -608,3 +618,4 @@ Até essas definições serem aprovadas, funcionalidades dependentes não podem 
 | 1.0.9 | 1.4.0 local | 2026-10-12 | Define foto de perfil, edição dos dados da conta e limpeza da garagem na tela de configurações. |
 | 1.0.10 | 1.4.0 local | 2026-10-12 | Exige modo de consulta, edição explícita e confirmação antes de salvar nome, email, senha ou foto. |
 | 1.0.11 | 1.4.0 | 2026-10-12 | Promove o fluxo de configurações à release oficial. |
+| 1.1.0 | Ramo de conferência da CCB | 2026-11-30 | Define o modo CCB, as formas de pagamento das despesas, a conferência de CET e a compatibilidade com configurações anteriores. |

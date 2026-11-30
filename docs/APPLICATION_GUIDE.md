@@ -4,7 +4,7 @@
 
 > Documento: APPLICATION_GUIDE
 >
-> Revisão do documento: 1.0.10
+> Revisão do documento: 1.1.0
 >
 > Aplicação descrita: 1.4.0 (base auditada 1.1.0 + adendos)
 >
@@ -61,7 +61,7 @@ A v1.3.0 integra Supabase Auth e as quatro tabelas descritas em [SUPABASE_SETUP.
 - No primeiro login com garagem local, uma confirmação oferece importá-la; se também houver garagem remota, a mensagem informa que a importação a substituirá. A escolha fica registrada localmente por conta para não reaparecer a cada login. O menu da conta mantém uma ação para importar posteriormente.
 - Alterações na conta são enviadas em sequência ao Supabase; o menu sinaliza sincronização pendente e o navegador alerta ao tentar fechar a página com gravação em andamento. Falhas mantêm o estado em memória, exibem erro e oferecem nova tentativa. Sair da conta espera a fila de gravação terminar.
 - A persistência remota guarda os objetos `Vehicle` e `CandidateFinancingInput` completos em JSONB, sem resultados derivados. O carregamento executa `assertValidAppState`. Exclusão de opção remove o contrato associado. O banco aplica RLS por `user_id` e não concede leitura anônima.
-- Antes de cada gravação, o cliente relê a garagem remota e a compara com a versão carregada. Se outra sessão a alterou, interrompe a fila de gravação, mantém a edição atual em memória e mostra um aviso. **Revisar e sincronizar** pede confirmação antes de substituir a versão da conta. O fechamento da página com alterações pendentes gera alerta.
+- Antes de cada gravação, o cliente relê a garagem remota e a compara com a versão carregada. A ordem das chaves dos objetos JSONB não indica alteração. Se outra sessão alterou o conteúdo, o cliente interrompe a fila de gravação, mantém a edição atual em memória e mostra um aviso. **Revisar e sincronizar** pede confirmação antes de substituir a versão da conta. O fechamento da página com alterações pendentes gera alerta.
 - **Limite de concorrência:** a comparação e a gravação não ocorrem em uma transação única. Duas sessões que iniciarem a escrita no mesmo instante ainda podem sobrescrever uma à outra. Controle transacional permanece no roadmap; não há garantia de colaboração simultânea.
 - **Validação:** o usuário confirmou localmente cadastro, recebimento de email no Gmail, confirmação, login, saída, novo login e linhas gravadas nas tabelas. Por decisão do usuário, a v1.3.0 mantém o SMTP padrão temporariamente; emails de endereços externos à equipe podem ser recusados. O cadastro público permanece pendente de SMTP próprio e teste externo. As variáveis públicas foram cadastradas na Vercel pelo usuário; o valor de produção não foi inspecionado por este guia.
 
@@ -362,9 +362,17 @@ Totais recebem tratamento próprio, mas são calculados pelo mesmo domínio de T
 
 A área Financiamento trabalha com **uma opção por vez**. A seleção é persistida em `selectedFinancingCandidateId`, e cada opção pode ter uma configuração em `financingByCandidateId`.
 
+### Conferir com a CCB
+
+Escolha **Conferir com a CCB** para um contrato com parcelas mensais fixas e preencha os juros remuneratórios, o crédito líquido, o principal, a prestação e o prazo conforme o documento. Informe os CETs do banco nos campos próprios. Datas de liberação e primeiro vencimento permitem estimar o CET anual pelo calendário. Com apenas o primeiro vencimento, a tabela mostra as datas e o CET estimado fica indisponível.
+
+Em **Despesas da compra e do crédito**, informe cada valor uma vez. Se o custo já compõe o principal, marque **Financiada**. Use **À vista**, **Cobrança única** ou **Cobrança recorrente** para desembolsos separados. Marque o vínculo com o crédito caso a despesa paga à parte integre o fluxo de CET. Informe o IOF em reais conforme o documento. Confira a entrada em dinheiro e o valor de troca em campos distintos.
+
+Ao salvar, o resumo apresenta os valores da CCB e os calculados, com as diferenças em reais. O cronograma sem aportes usa a prestação informada. As estratégias de aporte estimam os efeitos sobre a dívida, e a tabela e o CSV indicam vencimentos e a origem dos valores. Parcelas variáveis e balões exigem um cronograma próprio. A garagem grava os dados de entrada, incluindo a CCB, e recalcula os resultados ao abrir.
+
 ### 9.1 Dados de compra e valor financiado
 
-Se o preço estiver presente:
+Na **Simulação simples**, se o preço estiver presente:
 
 ```text
 valorFinanciado = max(
@@ -926,3 +934,4 @@ Futuras alterações não devem quebrar estas regras confirmadas:
 | 1.0.8 | 1.4.0 local | 2026-10-12 | Registra perfil, foto privada, edição da conta e limpeza da garagem nas configurações. |
 | 1.0.9 | 1.4.0 local | 2026-10-12 | Registra consulta antes da edição, prévia da foto, confirmação do salvamento e miniatura corrigida. |
 | 1.0.10 | 1.4.0 | 2026-10-12 | Promove o comportamento da conta à release oficial. |
+| 1.1.0 | Ramo de conferência da CCB | 2026-11-30 | Registra os modos de financiamento, o resumo da CCB, os vencimentos e o ajuste na detecção de conflitos JSONB. |

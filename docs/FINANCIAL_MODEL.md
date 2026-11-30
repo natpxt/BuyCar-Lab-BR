@@ -2,7 +2,7 @@
 
 > Documento: FINANCIAL_MODEL
 >
-> Revisão do documento: 1.0.0
+> Revisão do documento: 1.1.0
 >
 > Aplicação auditada: 1.1.0
 >
@@ -299,6 +299,18 @@ se i != 0:
 
 Em cada período, o cronograma usa o saldo inicial interno, calcula `juros = saldoInicial × i`, limita a amortização da parcela ao saldo elegível e aplica o aporte somente depois da prestação. A prestação efetivamente cobrada é `juros + amortização da parcela`; no último período ela pode ser menor que a prestação de referência para quitar o saldo sem torná-lo negativo. Cobranças periódicas entram em `totalPayment`, mas não alteram principal, juros ou saldo.
 
+### 4.4.1 Conferência com a CCB
+
+O principal e a prestação mensal fixa informados na CCB definem o cronograma contratual sem aportes. O modelo calcula a prestação PRICE pela taxa remuneratória informada para comparação e estima a composição do pagamento com a taxa mensal implícita que iguala o valor presente das prestações ao principal. A taxa implícita estima juros, saldo e efeitos de aportes. O CET é exibido separadamente. Parcelas variáveis e balões exigem um cronograma próprio.
+
+Preço menos troca e entrada em dinheiro gera uma referência de crédito líquido. Crédito líquido informado mais custos financiados gera uma referência de principal. Os valores informados continuam sendo a base do contrato mesmo quando essas referências divergirem. Diferenças monetárias são comparadas com precisão de centavos.
+
+Custos financiados já integram o principal. Despesas à vista são desembolsadas na contratação, e cobranças durante o contrato entram no período informado até a quitação simulada. Cada despesa ocupa uma única modalidade. O desembolso total soma pagamentos do cronograma, despesas à vista e entrada em dinheiro. O total da aquisição inclui também o valor do bem dado em troca. Estes valores pertencem ao fluxo da compra, separado do TCO operacional.
+
+O CET estimado anual usa o fluxo sem aportes, com dias corridos sobre 365 e datas mensais ancoradas no primeiro vencimento (ajuste ao último dia em meses curtos). O crédito líquido é reduzido pelas despesas de contratação vinculadas ao crédito e pagas à vista. As saídas incluem prestações e cobranças vinculadas, sem repetir valores financiados. Entrada no veículo e troca não entram no fluxo do crédito. Sem as duas datas ou um fluxo com solução, a estimativa fica indisponível.
+
+Caso de reconciliação sem dados pessoais: preço R$ 118.000,00, entrada R$ 44.000,00, crédito líquido R$ 74.000,00, custos financiados R$ 3.993,19, principal R$ 77.993,19, taxa remuneratória de 1,55% ao mês e 60 prestações de R$ 2.004,27. Com liberação em 18/11/2026 e primeira prestação em 18/12/2026, o resultado é R$ 120.256,20 em prestações, R$ 164.256,20 na aquisição e CET estimado de 23,21% ao ano.
+
 ### 4.5 Estratégias de amortização
 
 As estratégias são mutuamente distinguíveis:
@@ -550,3 +562,4 @@ Estas limitações descrevem a planilha e não são comportamentos desejados par
 | Revisão | Aplicação auditada | Data | Alterações |
 | --- | --- | --- | --- |
 | 1.0.0 | 1.1.0 (`63e48ad`) | 2026-10-11 | Início da governança formal; separação entre norma, implementação, roadmap e planilha; consolidação normativa do valor financiado e PRICE; correções de TCO econômico, estratégias, excedentes, correção monetária e classificação do arredondamento. |
+| 1.1.0 | Ramo de conferência da CCB | 2026-11-30 | Define cronograma de prestação fixa informada, taxa mensal implícita, despesas por forma de pagamento e CET anual por dias corridos. |

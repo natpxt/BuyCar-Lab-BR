@@ -19,6 +19,7 @@ import {
   createMonthlyCsvData,
   filterAnnualSchedule,
   filterMonthlySchedule,
+  formatContractDueRange,
   getStrategyScenario,
   serializeCsv,
   type AmortizationTableScenario,
@@ -137,8 +138,10 @@ function FinancingCharts({ result }: {
   )
 }
 
-function MonthlyRows({ entries }: {
+function MonthlyRows({ entries, showDates, firstDueDate }: {
   readonly entries: readonly PriceScheduleEntry[]
+  readonly showDates: boolean
+  readonly firstDueDate?: string
 }) {
   return entries.map((entry) => (
     <tr key={entry.period}>
@@ -151,6 +154,7 @@ function MonthlyRows({ entries }: {
       <td title={entry.periodicCharges.map((charge) => charge.description).join(', ')}>{formatCurrency(entry.periodicChargeTotal)}</td>
       <td>{formatCurrency(entry.totalPayment)}</td>
       <td>{formatCurrency(entry.closingBalance)}</td>
+      {showDates && <td>{formatContractDueRange(firstDueDate, entry.period)}</td>}
     </tr>
   ))
 }
@@ -164,7 +168,13 @@ function AmortizationTable({ result }: {
   const [view, setView] = useState<AmortizationTableView>('monthly')
   const [start, setStart] = useState('')
   const [end, setEnd] = useState('')
-  const schedule = getStrategyScenario(result.comparison, scenario).schedule
+  const displayed = getStrategyScenario(result.comparison, scenario)
+  const { schedule } = displayed
+  const contract = result.contract && {
+    firstDueDate: result.contract.contract.firstDueDate,
+    months: displayed.effectiveTermMonths,
+    paymentEstimated: displayed.totalExtraPayments > 0,
+  }
   const range: ScheduleRange = { start: boundary(start), end: boundary(end) }
   const annualSchedule = useMemo(
     () => aggregateScheduleAnnually(schedule),
@@ -187,8 +197,8 @@ function AmortizationTable({ result }: {
   const downloadCsv = () => {
     try {
       const data = view === 'monthly'
-        ? createMonthlyCsvData(schedule, range)
-        : createAnnualCsvData(annualSchedule, range)
+        ? createMonthlyCsvData(schedule, range, contract)
+        : createAnnualCsvData(annualSchedule, range, contract)
       const csv = `\ufeff${serializeCsv(data)}`
       const url = URL.createObjectURL(new Blob([csv], {
         type: 'text/csv;charset=utf-8',
@@ -215,12 +225,15 @@ function AmortizationTable({ result }: {
         </div>
       </div>
       {table.error && <div className="alert alert-error">{table.error}</div>}
+      {contract && <p className="field-help">{contract.paymentEstimated
+        ? 'As prestações, os juros e os saldos deste cenário com aportes são estimativas.'
+        : 'Prestação da CCB. Juros, amortização e saldos são estimativas.'}</p>}
       {!table.error && (
         <div className="table-scroll">
           <table className="amortization-table">
-            <thead><tr><th>{view === 'monthly' ? 'Período' : 'Ano'}</th><th>Saldo inicial</th><th>Juros</th><th>{view === 'monthly' ? 'Prestação' : 'Prestações'}</th><th>Amortização da parcela</th><th>Aportes</th><th>Cobranças</th><th>Pagamento total</th><th>Saldo final</th></tr></thead>
+            <thead><tr><th>{view === 'monthly' ? 'Período' : 'Ano'}</th><th>Saldo inicial</th><th>Juros</th><th>{view === 'monthly' ? 'Prestação' : 'Prestações'}</th><th>Amortização da parcela</th><th>Aportes</th><th>Cobranças</th><th>Pagamento total</th><th>Saldo final</th>{contract && <th>{view === 'monthly' ? 'Vencimento' : 'Vencimentos'}</th>}</tr></thead>
             <tbody>
-              {table.monthly && <MonthlyRows entries={table.monthly} />}
+              {table.monthly && <MonthlyRows entries={table.monthly} showDates={Boolean(contract)} firstDueDate={contract?.firstDueDate} />}
               {table.annual?.map((entry) => (
                 <tr key={entry.year}>
                   <td>Ano {entry.year}</td>
@@ -232,6 +245,7 @@ function AmortizationTable({ result }: {
                   <td>{formatCurrency(entry.periodicChargeTotal)}</td>
                   <td>{formatCurrency(entry.totalPayment)}</td>
                   <td>{formatCurrency(entry.closingBalance)}</td>
+                  {contract && <td>{formatContractDueRange(contract.firstDueDate, (entry.year - 1) * 12 + 1, Math.min(entry.year * 12, contract.months))}</td>}
                 </tr>
               ))}
             </tbody>

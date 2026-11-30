@@ -16,7 +16,7 @@ import {
   loadAppState,
   type StorageAdapter,
 } from './persistence'
-import { ensureProfile, isEmptyGarage, loadRemoteGarage, RemoteGarageConflictError, saveRemoteGarage } from './remoteGarage'
+import { ensureProfile, isEmptyGarage, loadRemoteGarage, RemoteGarageConflictError, samePersistedValue, saveRemoteGarage } from './remoteGarage'
 import { supabase } from './supabaseClient'
 
 export interface AppStateContextValue {
@@ -237,7 +237,7 @@ export function AppStateProvider({
       try {
         await saveQueueRef.current.catch(() => undefined)
         const remote = await loadRemoteGarage(supabase, user.id)
-        if (JSON.stringify(remote) !== JSON.stringify(lastSavedRef.current)) {
+        if (!samePersistedValue(remote, lastSavedRef.current)) {
           const confirmed = window.confirm(
             'A garagem da conta mudou desde que esta página foi aberta. Substituir a versão da conta pelos dados desta sessão? Esta ação pode descartar alterações feitas em outro dispositivo.',
           )

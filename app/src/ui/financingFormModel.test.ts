@@ -14,6 +14,55 @@ const manualFinancing: CandidateFinancingInput = {
 }
 
 describe('formulário de financiamento', () => {
+  it('abre uma simulação antiga no modo simples e exige os juros da CCB ao trocar de modo', () => {
+    const form = createFinancingFormState(manualFinancing)
+    expect(form.mode).toBe('simple')
+    expect(form.contract.ratePercent).toBe('')
+    expect(buildFinancingFromForm(form).contract).toBeUndefined()
+  })
+
+  it('guarda juros, CET e despesas da CCB em campos separados', () => {
+    const form = createFinancingFormState(manualFinancing)
+    const financing = buildFinancingFromForm({
+      ...form,
+      mode: 'contract',
+      price: '118000',
+      additionalDownPayment: '44000',
+      termMonths: '60',
+      contract: {
+        ...form.contract,
+        ratePercent: '1,55',
+        monthlyCetPercent: '1,73',
+        annualCetPercent: '23,21',
+        netCredit: '74000',
+        principal: '77993,19',
+        officialPayment: '2004,27',
+        firstDueDate: '2026-12-18',
+        expenses: [{
+          key: 'charge', category: 'fee', description: '', amount: '10',
+          payment: 'once', creditLinked: true, startPeriod: '2', endPeriod: '', frequencyMonths: '1',
+        }],
+      },
+    })
+    expect(financing.rate).toEqual({ value: 0.0155, periodicity: 'monthly' })
+    expect(financing.contract).toMatchObject({
+      reportedMonthlyCet: 0.0173, reportedAnnualCet: 0.2321,
+      expenses: [{ payment: 'during', startPeriod: 2, endPeriod: 2 }],
+    })
+    expect(createFinancingFormState(financing).contract.expenses[0].payment).toBe('once')
+  })
+
+  it('preserva a taxa efetiva no ciclo do formulário ao ler uma CCB persistida com taxa anual', () => {
+    const financing: CandidateFinancingInput = {
+      ...manualFinancing,
+      rate: { value: 0.24, periodicity: 'annual' },
+      contract: { netCredit: 74000, principal: 77993.19, payment: 2800, expenses: [] },
+    }
+    const roundTrip = buildFinancingFromForm(createFinancingFormState(financing))
+    expect(roundTrip.rate.periodicity).toBe('monthly')
+    expect(roundTrip.rate.value).toBeCloseTo(Math.expm1(Math.log1p(0.24) / 12), 12)
+  })
+
   it('constrói entradas completas com porcentagem legível', () => {
     const form = {
       ...createFinancingFormState(),

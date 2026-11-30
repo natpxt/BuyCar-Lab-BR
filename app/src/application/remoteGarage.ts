@@ -23,6 +23,16 @@ function throwIfError(error: { message: string } | null): void {
   if (error) throw new Error(error.message)
 }
 
+// JSONB may reorder object keys, but array order remains significant.
+export function samePersistedValue(left: unknown, right: unknown): boolean {
+  if (left === right) return true
+  const serialize = (value: unknown) => JSON.stringify(value, (_key, item: unknown) => {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) return item
+    return Object.fromEntries(Object.entries(item).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
+  })
+  return serialize(left) === serialize(right)
+}
+
 export class RemoteGarageConflictError extends Error {
   constructor() {
     super('A garagem foi alterada em outro dispositivo. Revise antes de substituir esses dados.')
@@ -93,7 +103,7 @@ export async function saveRemoteGarage(
 ): Promise<void> {
   assertValidAppState(next)
   const current = await loadRemoteGarage(client, userId)
-  if (JSON.stringify(current) !== JSON.stringify(previous)) {
+  if (!samePersistedValue(current, previous)) {
     throw new RemoteGarageConflictError()
   }
   const previousVehicles = [
@@ -122,7 +132,7 @@ export async function saveRemoteGarage(
     const nextOrder = isCurrent ? 0 : index - (next.currentVehicle ? 1 : 0)
     const old = previousVehicleById.get(record.id)
     if (old
-      && JSON.stringify(old.vehicle) === JSON.stringify(record.vehicle)
+      && samePersistedValue(old.vehicle, record.vehicle)
       && (previous.currentVehicle?.id === record.id) === isCurrent
       && (isCurrent || previousOrderById.get(record.id) === nextOrder)
     ) continue
@@ -145,7 +155,7 @@ export async function saveRemoteGarage(
     throwIfError(result.error)
   }
   for (const [candidateId, input] of Object.entries(next.financingByCandidateId)) {
-    if (JSON.stringify(previous.financingByCandidateId[candidateId]) === JSON.stringify(input)) continue
+    if (samePersistedValue(previous.financingByCandidateId[candidateId], input)) continue
     const result = await client.from('financing_configs').upsert({
       candidate_id: candidateId,
       user_id: userId,
