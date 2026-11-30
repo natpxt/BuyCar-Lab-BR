@@ -16,6 +16,12 @@ import {
   type ContractInput,
 } from '../domain/contractFinancing'
 import {
+  calculateFinancingSimulation,
+  validateFinancingSimulation,
+  type FinancingSimulationDetails,
+  type FinancingSimulationResult,
+} from '../domain/financingSimulation'
+import {
   calculateOperationalSavings,
   calculateVehicleTco,
   type CostByPeriod,
@@ -39,6 +45,7 @@ export interface CandidateFinancingInput {
   readonly extraPaymentSchedule?: ExtraPaymentSchedule
   readonly periodicCharges?: readonly PeriodicCharge[]
   readonly contract?: ContractInput
+  readonly simulation?: FinancingSimulationDetails
 }
 
 export interface AppState {
@@ -80,6 +87,7 @@ export interface CandidateFinancingResult {
   readonly comparison: PriceStrategyComparison
   readonly selectedScenario: PriceStrategyComparison[ExtraPaymentStrategy]
   readonly contract?: ContractFinancingResult
+  readonly simulation?: FinancingSimulationResult
 }
 
 export class AppStateError extends Error {
@@ -242,6 +250,13 @@ export function setCandidateFinancing(
 ): AppState {
   findCandidate(state, candidateId)
   validateCandidateFinancing(financing)
+  if (financing.simulation) {
+    try {
+      calculateFinancingSimulation({ ...financing, simulation: financing.simulation })
+    } catch {
+      throw new AppStateError('Não foi possível calcular o cronograma. Confira a taxa de juros, o prazo e os valores informados.')
+    }
+  }
   return {
     ...state,
     financingByCandidateId: {
@@ -330,6 +345,12 @@ export function calculateSelectedVehicleComparison(
 function validateCandidateFinancing(
   financing: CandidateFinancingInput,
 ): void {
+  if (financing.simulation !== undefined) {
+    if (!isRecord(financing.purchase)) throw new AppStateError('dados da compra inválidos')
+    if (financing.strategy === undefined) throw new AppStateError('estratégia de amortização obrigatória')
+    validateFinancingSimulation({ ...financing, simulation: financing.simulation })
+    return
+  }
   if (financing.contract !== undefined) {
     if (!isRecord(financing.purchase)) throw new AppStateError('dados da compra inválidos')
     validateContractFinancing({ ...financing, contract: financing.contract })
@@ -366,11 +387,13 @@ export function calculateCandidateFinancing(
     throw new AppStateError(`financiamento não configurado: ${candidateId}`)
   }
 
-  const contract = financing.contract === undefined ? undefined
+  const simulation = financing.simulation === undefined ? undefined
+    : calculateFinancingSimulation({ ...financing, simulation: financing.simulation })
+  const contract = simulation || financing.contract === undefined ? undefined
     : calculateContractFinancing({ ...financing, contract: financing.contract })
-  const financedAmount = contract === undefined ? calculateFinancedAmount(financing.purchase)
-    : { amount: contract.contract.principal, source: 'manual' as const }
-  const comparison = contract?.comparison ?? comparePriceStrategies({
+  const financedAmount = simulation?.financedAmount ?? (contract === undefined
+    ? calculateFinancedAmount(financing.purchase) : { amount: contract.contract.principal, source: 'manual' as const })
+  const comparison = simulation?.comparison ?? contract?.comparison ?? comparePriceStrategies({
     principal: financedAmount.amount,
     termMonths: financing.termMonths,
     rate: financing.rate,
@@ -384,6 +407,7 @@ export function calculateCandidateFinancing(
     comparison,
     selectedScenario: comparison[financing.strategy],
     ...(contract && { contract }),
+    ...(simulation && { simulation }),
   }
 }
 

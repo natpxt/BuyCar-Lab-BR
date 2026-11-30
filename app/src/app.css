@@ -2787,33 +2787,21 @@ td {
   text-align: right;
 }
 
-.contract-summary h4 {
+.financing-breakdown h4 {
   margin: 1.25rem 0 0.5rem;
 }
 
-.contract-check-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.875rem;
+.financing-iof-fields,
+.expense-status-grid {
+  margin-top: var(--space-md);
 }
 
-.contract-check-table :is(th, td) {
-  padding: 0.55rem 0.25rem;
-  border-bottom: 1px solid var(--divider);
-  text-align: right;
+.expense-status-grid {
+  margin-bottom: var(--space-md);
 }
 
-.contract-check-table :is(th, td):first-child {
-  text-align: left;
-}
-
-.contract-check-table td {
-  white-space: nowrap;
-}
-
-.contract-check-table small {
-  display: block;
-  font-weight: normal;
+.expense-status {
+  align-self: center;
 }
 
 .contract-credit-checkbox {

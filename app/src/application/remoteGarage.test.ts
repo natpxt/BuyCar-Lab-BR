@@ -76,6 +76,28 @@ function fakeClient() {
 }
 
 describe('garagem remota', () => {
+  it('guarda os novos parâmetros da simulação na mesma configuração JSON da conta', async () => {
+    const { client, rows } = fakeClient()
+    const state: AppState = {
+      ...createInitialAppState(),
+      candidates: [{ id: 'candidate', vehicle: vehicles[3] }],
+      financingByCandidateId: {
+        candidate: {
+          purchase: { price: 90000 }, rate: { value: 0.02, periodicity: 'monthly' },
+          termMonths: 48, strategy: 'none',
+          simulation: {
+            referenceDate: '2026-11-30', firstDueDate: '2027-01-05',
+            iof: { mode: 'manual', payment: 'upfront', amount: 1300 },
+            expenses: [], absentCosts: ['insurance'], interestEstimated: true,
+          },
+        },
+      },
+    }
+    await saveRemoteGarage(client, 'user-1', createInitialAppState(), state)
+    expect(rows.financing_configs[0].financing_input).toEqual(state.financingByCandidateId.candidate)
+    expect(await loadRemoteGarage(client, 'user-1')).toEqual(state)
+  })
+
   it('preserva todos os campos de ICE, HEV, PHEV e BEV no ciclo de gravação e leitura', async () => {
     const { client, rows } = fakeClient()
     const state: AppState = {

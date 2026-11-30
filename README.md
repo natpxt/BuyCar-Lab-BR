@@ -11,7 +11,7 @@ Aplicativo para comparar o custo total de propriedade de veículos e analisar fi
 - Garagem com veículo atual e opções de troca a combustão (ICE), híbridas (HEV e PHEV) e elétricas (BEV).
 - Comparação de até quatro opções por TCO de caixa, TCO econômico e custo por quilômetro.
 - Laboratório de financiamento PRICE, aportes, cobranças e três estratégias de amortização.
-- Conferência de contratos com parcelas fixas por meio da CCB, com juros, CET e despesas identificados separadamente.
+- Projeção de financiamento antes da contratação, com estimativas de parcela, IOF e CET e indicação de custos pendentes.
 - Ciladômetro para comparar o impacto financeiro da troca.
 - Gráficos, tabela de amortização, filtros e exportação CSV.
 - Modos claro e escuro, cadastro de conta com foto opcional e uso sem login.
@@ -40,9 +40,7 @@ Selecione até quatro opções. Compare os custos operacionais contra o veículo
 
 ### 03 — Financiamento
 
-Escolha uma opção, informe preço, entrada, taxa e prazo do contrato PRICE. Configure aportes ou cobranças periódicas, escolha a estratégia salva e clique em **Salvar e calcular financiamento**. Compare as três estratégias, examine os gráficos e a tabela mensal ou anual e exporte CSV.
-
-Se você já tem a Cédula de Crédito Bancário, escolha **Conferir com a CCB**. Informe os valores oficiais do contrato e cadastre as despesas conforme a forma de pagamento. O app compara os valores informados com os calculados e usa a parcela oficial como referência para os cenários de aporte.
+Escolha uma opção e preencha o preço do veículo ou o valor a financiar antes dos encargos, a taxa efetiva de juros e o prazo. Informe entrada, troca, datas e despesas quando souber. Use **Usar estimativa de IOF** para projetar o imposto ou informe em reais o valor da proposta. Salve para calcular. O resumo indica quais custos ainda estão a confirmar. Você pode testar aportes, comparar as estratégias e consultar os vencimentos na tabela e no CSV.
 
 ### 04 — Ciladômetro
 

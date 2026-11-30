@@ -2,8 +2,9 @@ import type {
   CandidateFinancingInput,
   CandidateFinancingResult,
 } from '../application/appState'
-import { calculateAmortizationImpact } from '../application/financingLab'
-import { summarizeContractCash } from '../domain/contractFinancing'
+import { calculateAmortizationImpact, formatContractDueRange } from '../application/financingLab'
+import { contractExpenseLabels, summarizeContractCash } from '../domain/contractFinancing'
+import { summarizeSimulationCash } from '../domain/financingSimulation'
 import type { ComparedPriceScenario } from '../domain/financing'
 import {
   formatCurrency,
@@ -17,58 +18,60 @@ import { OutcomeBadge } from './OutcomeBadge'
 import { CircleMinus, Timer, TrendingDown } from 'lucide-react'
 import { AppIcon } from './AppIcon'
 
-function ContractSummary({ result }: { readonly result: CandidateFinancingResult }) {
-  if (!result.contract) return null
-  const details = result.contract
-  const { contract } = details
-  const scenario = result.selectedScenario
-  const cash = summarizeContractCash(details, scenario)
-  const hasExtras = scenario.totalExtraPayments > 0
-  const comparisons = [
-    { label: 'Crédito líquido', reported: contract.netCredit, calculated: details.composedNetCredit },
-    { label: 'Principal contratado', reported: contract.principal, calculated: details.composedPrincipal },
-    { label: 'Prestação mensal', reported: contract.payment, calculated: details.modeledPayment },
-  ]
-  const reportedCet = [
-    contract.reportedMonthlyCet === undefined ? null : `${formatDecimalPercentage(contract.reportedMonthlyCet)} a.m.`,
-    contract.reportedAnnualCet === undefined ? null : `${formatDecimalPercentage(contract.reportedAnnualCet)} a.a.`,
-  ].filter(Boolean).join(' · ')
-  const annualCetDiffers = details.estimatedAnnualCet !== null && contract.reportedAnnualCet !== undefined
-    && formatDecimalPercentage(details.estimatedAnnualCet) !== formatDecimalPercentage(contract.reportedAnnualCet)
+function SimulationSummary({ result }: { readonly result: CandidateFinancingResult }) {
+  const details = result.simulation
+  if (!details) return null
+  const cash = summarizeSimulationCash(details, result.selectedScenario)
+  const { calendar, iof } = details
+  const partial = details.pendingCosts.length > 0
+  const iofLabel = iof.mode === 'none' ? 'Desativado'
+    : iof.mode === 'manual' && iof.amount === undefined ? 'A confirmar'
+      : `${formatCurrency(details.iofAmount)} · ${iof.payment === 'upfront' ? 'à vista' : 'financiado'}`
 
   return (
-    <div className="contract-summary">
-      <h4>Conferência da CCB</h4>
-      <p className="field-help">A prestação informada é a referência sem aportes. A prestação calculada usa os juros remuneratórios informados.</p>
-      <table className="contract-check-table">
-        <thead><tr><th scope="col">Item</th><th scope="col">CCB</th><th scope="col">Calculado</th></tr></thead>
-        <tbody>{comparisons.map(({ label, reported, calculated }) => {
-          const differs = calculated !== null && formatCurrency(reported) !== formatCurrency(calculated)
-          return (
-            <tr key={label}>
-              <th scope="row">{label}{differs && <small>Diferença de {formatCurrency(Math.abs(reported - calculated))}</small>}</th>
-              <td>{formatCurrency(reported)}</td>
-              <td>{calculated === null ? '—' : formatCurrency(calculated)}</td>
-            </tr>
-          )
-        })}</tbody>
-      </table>
+    <div className="financing-breakdown">
+      <h4>Composição do financiamento</h4>
+      {partial && <p className="field-help"><strong>Projeção parcial.</strong> A confirmar: {details.pendingCosts.map((category) => contractExpenseLabels[category]).join(', ')}.</p>}
       <dl className="financing-live-details">
-        <div><dt>Custos financiados detalhados</dt><dd>{formatCurrency(details.financedCosts)}</dd></div>
-        <div><dt>CET informado pelo banco</dt><dd>{reportedCet || '—'}</dd></div>
-        <div><dt>CET estimado anual</dt><dd>{details.estimatedAnnualCet === null ? 'Indisponível' : formatDecimalPercentage(details.estimatedAnnualCet)}</dd></div>
+        <div><dt>Crédito para a compra</dt><dd>{formatCurrency(details.netCredit)}</dd></div>
+        <div><dt>Encargos financiados</dt><dd>{formatCurrency(details.financedCosts)}</dd></div>
+        <div><dt>{iof.mode === 'estimate' ? 'IOF estimado' : 'IOF'}</dt><dd>{iofLabel}</dd></div>
+        <div><dt>{partial ? 'CET anual parcial' : 'CET anual estimado'}</dt><dd>{details.estimatedAnnualCet === null ? 'Indisponível' : formatDecimalPercentage(details.estimatedAnnualCet)}</dd></div>
+        <div><dt>Liberação{calendar.assumedRelease && ' (estimada)'}</dt><dd>{formatContractDueRange(calendar.releaseDate, 1)}</dd></div>
+        <div><dt>Primeiro vencimento{calendar.assumedFirstDue && ' (estimado)'}</dt><dd>{formatContractDueRange(calendar.firstDueDate, 1)}</dd></div>
       </dl>
-      {annualCetDiffers && <p className="field-help">O CET anual estimado difere do informado. Confira as datas e as despesas vinculadas ao crédito.</p>}
-      <p className="field-help">O CET estimado usa o fluxo original do crédito, sem aportes.</p>
+      <p className="field-help">O CET usa o fluxo sem aportes e os custos de crédito conhecidos.</p>
 
-      <h4>{hasExtras ? 'Fluxo da aquisição com aportes (estimado)' : 'Fluxo da aquisição'}</h4>
+      <h4>Fluxo da aquisição</h4>
       <dl className="financing-live-details">
         <div><dt>Total das prestações</dt><dd>{formatCurrency(cash.installments)}</dd></div>
         <div><dt>Despesas pagas à parte</dt><dd>{formatCurrency(cash.expensesPaidSeparately)}</dd></div>
         <div><dt>Entrada em dinheiro</dt><dd>{formatCurrency(details.downPayment)}</dd></div>
         <div><dt>Valor de troca</dt><dd>{formatCurrency(details.tradeInValue)}</dd></div>
+        <div><dt>{details.hasFullPurchase ? 'Desembolso em dinheiro' : 'Desembolso em dinheiro informado'}</dt><dd>{formatCurrency(cash.cashOutlay)}</dd></div>
+        <div><dt>{details.hasFullPurchase ? 'Total da aquisição, incluindo a troca' : 'Total com os dados informados'}</dt><dd>{formatCurrency(cash.acquisitionTotal)}</dd></div>
+      </dl>
+    </div>
+  )
+}
+
+function PreviousFinancingSummary({ result }: { readonly result: CandidateFinancingResult }) {
+  const details = result.contract
+  if (!details) return null
+  const { contract } = details
+  const cash = summarizeContractCash(details, result.selectedScenario)
+  return (
+    <div className="financing-breakdown">
+      <h4>Dados da simulação anterior</h4>
+      <dl className="financing-live-details">
+        <div><dt>Crédito líquido registrado</dt><dd>{formatCurrency(contract.netCredit)}</dd></div>
+        <div><dt>Parcela registrada</dt><dd>{formatCurrency(contract.payment)}</dd></div>
+        {contract.reportedMonthlyCet !== undefined && <div><dt>CET mensal registrado</dt><dd>{formatDecimalPercentage(contract.reportedMonthlyCet)}</dd></div>}
+        {contract.reportedAnnualCet !== undefined && <div><dt>CET anual registrado</dt><dd>{formatDecimalPercentage(contract.reportedAnnualCet)}</dd></div>}
+        {details.estimatedAnnualCet !== null && <div><dt>CET anual estimado</dt><dd>{formatDecimalPercentage(details.estimatedAnnualCet)}</dd></div>}
+        <div><dt>Despesas pagas à parte</dt><dd>{formatCurrency(cash.expensesPaidSeparately)}</dd></div>
         <div><dt>Desembolso em dinheiro</dt><dd>{formatCurrency(cash.cashOutlay)}</dd></div>
-        <div><dt>Total da aquisição, incluindo a troca</dt><dd>{formatCurrency(cash.acquisitionTotal)}</dd></div>
+        <div><dt>Total da aquisição</dt><dd>{formatCurrency(cash.acquisitionTotal)}</dd></div>
       </dl>
     </div>
   )
@@ -95,21 +98,22 @@ export function FinancingLiveSummary({
       <div className="financing-live-amount">
         <span>Valor financiado</span>
         <strong>{formatCurrency(result.financedAmount.amount)}</strong>
-        <small>{result.contract ? 'Principal informado na CCB' : result.financedAmount.source === 'calculated'
+        <small>{result.simulation ? 'Principal com encargos financiados' : result.contract ? 'Principal da simulação salva' : result.financedAmount.source === 'calculated'
           ? 'Calculado a partir da compra'
           : 'Principal informado manualmente'}</small>
       </div>
       <div className="financing-live-key-metrics">
-        <div><span>Prestação inicial</span><strong>{formatCurrency(scenario.initialPayment)}</strong></div>
+        <div><span>{result.simulation ? 'Prestação inicial estimada' : 'Prestação inicial'}</span><strong>{formatCurrency(scenario.initialPayment)}</strong></div>
         <div><span>Prazo efetivo</span><strong>{formatNumber(scenario.effectiveTermMonths)} meses</strong></div>
       </div>
       <dl className="financing-live-details">
-        <div><dt>{result.contract ? 'Juros remuneratórios informados' : 'Taxa efetiva de juros'}</dt><dd>{rateLabel}</dd></div>
+        <div><dt>{result.simulation?.interestEstimated ? 'Taxa de juros estimada' : 'Taxa efetiva de juros'}</dt><dd>{rateLabel}</dd></div>
         <div><dt>Aportes aplicados</dt><dd>{formatCurrency(scenario.totalExtraPayments)}</dd></div>
-        <div><dt>{result.contract ? 'Juros totais estimados' : 'Juros totais'}</dt><dd>{formatCurrency(scenario.totalInterest)}</dd></div>
-        <div><dt>{result.contract ? 'Pagamentos durante o contrato' : 'Total desembolsado'}</dt><dd>{formatCurrency(scenario.totalDisbursed)}</dd></div>
+        <div><dt>{result.simulation || result.contract ? 'Juros totais estimados' : 'Juros totais'}</dt><dd>{formatCurrency(scenario.totalInterest)}</dd></div>
+        <div><dt>{result.simulation || result.contract ? 'Pagamentos durante o contrato' : 'Total desembolsado'}</dt><dd>{formatCurrency(scenario.totalDisbursed)}</dd></div>
       </dl>
-      <ContractSummary result={result} />
+      <SimulationSummary result={result} />
+      <PreviousFinancingSummary result={result} />
     </section>
   )
 }
@@ -178,7 +182,7 @@ export function FinancingResults({ result }: {
           </div>
         </div>
         {lowestInterestId === null && <p className="strategy-tie-note">Empate em juros totais entre as estratégias de menor valor. Nenhum vencedor único.</p>}
-        {result.contract && <p className="field-help">Juros, saldos e quitação antecipada são estimativas. A comparação parte da prestação informada na CCB.</p>}
+        {(result.simulation || result.contract) && <p className="field-help">Juros, saldos e quitação antecipada são estimativas.</p>}
         <div className="strategy-decision-grid">
           <StrategyCard scenario={result.comparison.none} baseline={baseline} selected={result.selectedScenario.strategy === 'none'} winner={lowestInterestId === 'none'} />
           <StrategyCard scenario={result.comparison.reducePayment} baseline={baseline} selected={result.selectedScenario.strategy === 'reducePayment'} winner={lowestInterestId === 'reducePayment'} />

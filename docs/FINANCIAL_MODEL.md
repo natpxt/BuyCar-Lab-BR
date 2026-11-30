@@ -2,7 +2,7 @@
 
 > Documento: FINANCIAL_MODEL
 >
-> Revisão do documento: 1.1.0
+> Revisão do documento: 1.2.0
 >
 > Aplicação auditada: 1.1.0
 >
@@ -301,7 +301,21 @@ se i != 0:
 
 Em cada período, o cronograma usa o saldo inicial interno, calcula `juros = saldoInicial × i`, limita a amortização da parcela ao saldo elegível e aplica o aporte somente depois da prestação. A prestação efetivamente cobrada é `juros + amortização da parcela`; no último período ela pode ser menor que a prestação de referência para quitar o saldo sem torná-lo negativo. Cobranças periódicas entram em `totalPayment`, mas não alteram principal, juros ou saldo.
 
-### 4.4.1 Conferência com a CCB
+### 4.4.1 Projeção antes da contratação
+
+O crédito para a compra é preço menos entrada em dinheiro e troca, ou o valor-base informado pela pessoa. O principal é esse crédito mais os encargos financiados. O cronograma PRICE mensal usa a taxa de juros preenchida, mesmo quando o CET é estimado. A parcela é resultado da simulação. Custos à vista e cobranças durante o contrato afetam o caixa fora do principal.
+
+Para o IOF automático, o modelo parte do cronograma PRICE sem o próprio IOF, incluindo os demais custos financiados. Aplica a regra geral de pessoa física com principal definido: alíquota diária de 0,0082% sobre a amortização prevista em cada vencimento, limitada a 365 dias corridos por parcela, mais 0,38% sobre a base inicial. O teto combinado é 3,373%. Arredonda o resultado do imposto a centavos. O imposto financiado é somado ao principal uma vez; o imposto à vista entra como despesa vinculada ao crédito. Valores manuais e a opção de não aplicar substituem a estimativa. Fonte: [Decreto nº 6.306, art. 7º, I, b, §§ 1º e 15](https://www2.camara.leg.br/legin/fed/decret/2007/decreto-6306-14-dezembro-2007-566561-normaatualizada-pe.html).
+
+As datas informadas prevalecem. Com uma data ausente, assume-se um mês de intervalo entre liberação e primeiro vencimento. Com as duas datas ausentes, a data de referência gravada ao salvar é usada como liberação. A adição ou subtração de mês limita o dia ao último dia do mês de destino. O cronograma mantém a taxa PRICE mensal; o calendário determina os vencimentos e os dias de IOF e CET. As datas são marcadas como estimadas quando vierem dessas premissas.
+
+O CET anual usa o fluxo sem aportes e a taxa que equaliza o valor presente das saídas à entrada líquida de despesas de crédito à vista, com dias corridos sobre 365. Somente cobranças vinculadas ao crédito entram no CET; encargos financiados já contidos nas prestações entram uma vez. Entrada em dinheiro, troca e despesas da compra fora do crédito integram o fluxo da aquisição conforme sua forma de pagamento. O total em dinheiro inclui prestações, aportes, entrada e despesas separadas; o total da aquisição inclui também a troca. Esses valores ficam separados do TCO. Valores desconhecidos de tarifa, registro e seguro deixam o cenário parcial, sem presumir que o banco não os cobrará.
+
+Caso de referência com dados disponíveis antes da contratação: preço de R$ 118.000,00, entrada de R$ 44.000,00, taxa de 1,55% ao mês, prazo de 60 meses, tarifa financiada de R$ 1.199,00, registro financiado de R$ 317,54 e datas de 18/11/2026 e 18/12/2026. Resultado esperado: IOF estimado de R$ 2.412,80, principal de R$ 77.929,34 e parcela estimada de R$ 2.004,42.
+
+### 4.4.2 Conferência com a CCB na v1.4.1
+
+Esta regra é mantida para interpretar resultados já salvos na v1.4.1. Novas gravações usam o formulário de projeção.
 
 O principal e a prestação mensal fixa informados na CCB definem o cronograma contratual sem aportes. O modelo calcula a prestação PRICE pela taxa remuneratória informada para comparação e estima a composição do pagamento com a taxa mensal implícita que iguala o valor presente das prestações ao principal. A taxa implícita estima juros, saldo e efeitos de aportes. O CET é exibido separadamente. Parcelas variáveis e balões exigem um cronograma próprio.
 
@@ -565,3 +579,4 @@ Estas limitações descrevem a planilha e não são comportamentos desejados par
 | --- | --- | --- | --- |
 | 1.0.0 | 1.1.0 (`63e48ad`) | 2026-10-11 | Início da governança formal; separação entre norma, implementação, roadmap e planilha; consolidação normativa do valor financiado e PRICE; correções de TCO econômico, estratégias, excedentes, correção monetária e classificação do arredondamento. |
 | 1.1.0 | 1.4.1 (conferência da CCB) | 2026-11-30 | Define cronograma de prestação fixa informada, taxa mensal implícita, despesas por forma de pagamento e CET anual por dias corridos. |
+| 1.2.0 | Projeção unificada | 2026-11-30 | Define o cálculo antes da contratação, o IOF pela amortização prevista e o calendário de referência para IOF e CET. |

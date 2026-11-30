@@ -1,17 +1,18 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { CandidateFinancingInput } from '../application/appState'
 import type { ExtraPaymentStrategy } from '../domain/financing'
+import { previewEstimatedIof } from '../domain/financingSimulation'
 import {
   buildFinancingFromForm,
   createFinancingFormState,
   type FinancingFormState,
   type ManualReplacementRow,
   type OneTimePaymentRow,
-  type PeriodicChargeRow,
 } from './financingFormModel'
 import { CurrencyInput } from './CurrencyInput'
-import { ContractFinancingFields } from './ContractFinancingFields'
-import { ArrowLeftRight, CalendarClock, CalendarRange, Calculator, CirclePlus, FileSignature, HandCoins, Percent, Plus, Repeat, ShoppingBag, SlidersHorizontal, Tag, Trash2, TrendingDown, Wallet, type LucideIcon } from 'lucide-react'
+import { FinancingCostsFields } from './FinancingCostsFields'
+import { CheckboxOption } from './CheckboxOption'
+import { ArrowLeftRight, CalendarClock, CalendarRange, Calculator, FileSignature, HandCoins, Percent, Plus, Repeat, ShoppingBag, SlidersHorizontal, Tag, Trash2, TrendingDown, type LucideIcon } from 'lucide-react'
 import { AppIcon } from './AppIcon'
 import { SectionHeader } from './SectionHeader'
 
@@ -38,15 +39,16 @@ interface InputProps {
   readonly value: string
   readonly suffix?: string
   readonly placeholder?: string
+  readonly required?: boolean
   onChange(value: string): void
 }
 
-function Input({ label, value, suffix, placeholder, onChange, icon }: InputProps) {
+function Input({ label, value, suffix, placeholder, onChange, icon, required }: InputProps) {
   return (
     <label className="field">
       <span>{icon && <AppIcon icon={icon} />}{label}</span>
       <div className="input-with-suffix">
-        <input value={value} placeholder={placeholder} inputMode="decimal" onChange={(event) => onChange(event.target.value)} />
+        <input value={value} placeholder={placeholder} aria-required={required} inputMode="decimal" onChange={(event) => onChange(event.target.value)} />
         {suffix && <small>{suffix}</small>}
       </div>
     </label>
@@ -62,7 +64,15 @@ export function FinancingForm({
   const [form, setForm] = useState(() => createFinancingFormState(initialValue, suggestedPrice))
   const [error, setError] = useState<string | null>(null)
   const [choosingAmortization, setChoosingAmortization] = useState(false)
-  const isContract = form.mode === 'contract'
+  let estimatedIof: number | null = null
+  if (form.simulation.iofMode === 'estimate') {
+    try {
+      const input = buildFinancingFromForm(form)
+      if (input.simulation) estimatedIof = previewEstimatedIof({ ...input, simulation: input.simulation })
+    } catch {
+      // During editing, a draft can be incomplete. Submission explains invalid fields.
+    }
+  }
 
   useEffect(() => {
     setForm(createFinancingFormState(initialValue, suggestedPrice))
@@ -114,51 +124,41 @@ export function FinancingForm({
 
   return (
     <form className="financing-config-form" onSubmit={submit}>
-      {error && <div className="alert alert-error">{error}</div>}
-
-      <div role="group" aria-label="Modo do financiamento" className="segmented-control">
-        <button type="button" className={!isContract ? 'active' : ''} aria-pressed={!isContract} onClick={() => update('mode', 'simple')}>Simulação simples</button>
-        <button type="button" className={isContract ? 'active' : ''} aria-pressed={isContract} onClick={() => update('mode', 'contract')}>Conferir com a CCB</button>
-      </div>
-      {!isContract && initialValue?.contract && <p className="field-help">Salvar no modo simples substitui a configuração da CCB deste veículo.</p>}
+      {error && <div className="alert alert-error" role="alert">{error}</div>}
+      {initialValue && !initialValue.simulation && <p className="field-help">Os resultados abaixo são da simulação anterior. Revise os campos e salve para recalcular.</p>}
 
       <div className="financing-core-grid">
       <fieldset className="form-section financing-purchase financing-config-card">
         <legend>Compra</legend>
         <SectionHeader icon={ShoppingBag} title="Composição da compra" />
+        <label className="field"><span>Calcular crédito a partir de</span><select value={form.purchaseInput} onChange={(event) => update('purchaseInput', event.target.value === 'credit' ? 'credit' : 'price')}>
+          <option value="price">Preço do veículo</option><option value="credit">Valor antes dos encargos</option>
+        </select></label>
         <div className="form-grid form-grid-four">
-          <div className="icon-field"><AppIcon icon={Tag} /><CurrencyInput label="Preço" value={form.price} onChange={(value) => update('price', value)} /></div>
-          <div className="icon-field"><AppIcon icon={ArrowLeftRight} /><CurrencyInput label="Valor de troca" value={form.tradeInValue} onChange={(value) => update('tradeInValue', value)} /></div>
-          <div className="icon-field"><AppIcon icon={HandCoins} /><CurrencyInput label={isContract ? 'Entrada em dinheiro' : 'Entrada adicional'} value={form.additionalDownPayment} onChange={(value) => update('additionalDownPayment', value)} /></div>
-          {!isContract && <div className="icon-field"><AppIcon icon={CirclePlus} /><CurrencyInput label="Custos financiados" value={form.financedCosts} onChange={(value) => update('financedCosts', value)} /></div>}
+          {form.purchaseInput === 'price'
+            ? <div className="icon-field"><AppIcon icon={Tag} /><CurrencyInput label="Preço do veículo (obrigatório)" aria-required value={form.price} onChange={(value) => update('price', value)} /></div>
+            : <CurrencyInput label="Valor a financiar antes dos encargos (obrigatório)" aria-required value={form.manualAmount} onChange={(value) => update('manualAmount', value)} />}
+          <div className="icon-field"><AppIcon icon={ArrowLeftRight} /><CurrencyInput label="Valor de troca (opcional)" value={form.tradeInValue} onChange={(value) => update('tradeInValue', value)} /></div>
+          <div className="icon-field"><AppIcon icon={HandCoins} /><CurrencyInput label="Entrada em dinheiro (opcional)" value={form.additionalDownPayment} onChange={(value) => update('additionalDownPayment', value)} /></div>
         </div>
-        {isContract ? (
-          <p className="field-help">Informe o preço para conferir a composição do crédito líquido. Use o valor de troca quando um veículo fizer parte do pagamento.</p>
-        ) : form.price.trim() ? (
-          <p className="field-help">O valor financiado será calculado automaticamente com preço, troca, entrada e custos financiados.</p>
-        ) : (
-          <div className="form-grid">
-            <CurrencyInput label="Valor financiado manual" value={form.manualAmount} onChange={(value) => update('manualAmount', value)} />
-            <p className="field-help">Fallback usado somente porque o preço não foi informado.</p>
-          </div>
-        )}
+        {form.purchaseInput === 'credit' && <p className="field-help">Use o valor depois da entrada e da troca. Se souber esses valores, informe para completar o total da aquisição.</p>}
       </fieldset>
 
       <fieldset className="form-section financing-contract financing-config-card">
         <legend>Contrato PRICE</legend>
         <SectionHeader icon={FileSignature} title="Condições financeiras" />
         <div className="form-grid">
-          {!isContract && <>
-            <Input icon={Percent} label="Taxa efetiva de juros" suffix="%" value={form.ratePercent} onChange={(value) => update('ratePercent', value)} />
+            <Input icon={Percent} label="Taxa efetiva de juros (obrigatória)" required suffix="%" value={form.ratePercent} onChange={(value) => update('ratePercent', value)} />
             <label className="field"><span><AppIcon icon={CalendarClock} />Periodicidade</span><select value={form.ratePeriodicity} onChange={(event) => update('ratePeriodicity', event.target.value as FinancingFormState['ratePeriodicity'])}><option value="monthly">Mensal</option><option value="annual">Anual</option></select></label>
-          </>}
-          <Input icon={CalendarRange} label="Prazo" suffix="meses" value={form.termMonths} onChange={(value) => update('termMonths', value)} />
+          <Input icon={CalendarRange} label="Prazo (obrigatório)" required suffix="meses" value={form.termMonths} onChange={(value) => update('termMonths', value)} />
           <label className="field field-wide"><span><AppIcon icon={SlidersHorizontal} />Estratégia selecionada</span><select value={form.strategy} onChange={(event) => update('strategy', event.target.value as ExtraPaymentStrategy)}>{Object.entries(strategyLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         </div>
+        <p className="field-help">Use a taxa de juros da proposta, que costuma vir separada do CET. Você também pode testar com uma taxa estimada.</p>
+        <CheckboxOption title="Estou usando uma taxa de juros estimada" checked={form.simulation.interestEstimated} onChange={(interestEstimated) => update('simulation', { ...form.simulation, interestEstimated })} />
       </fieldset>
       </div>
 
-      {isContract && <ContractFinancingFields form={form.contract} onChange={(value) => update('contract', value)} />}
+      <FinancingCostsFields form={form.simulation} estimatedIof={estimatedIof} onChange={(value) => update('simulation', value)} />
 
       <fieldset aria-label="Planos de amortização" className="form-section financing-plans financing-config-card financing-config-card-wide">
         <div className="fieldset-heading">
@@ -227,23 +227,6 @@ export function FinancingForm({
           )}
         </div>
       </fieldset>
-
-      {!isContract && <fieldset aria-label="Cobranças periódicas" className="form-section financing-charges financing-config-card financing-config-card-wide">
-        <div className="fieldset-heading"><SectionHeader icon={Wallet} title="Cobranças periódicas" description="Seguros e tarifas entram no desembolso sem aumentar o principal." /><span className="configuration-count">{form.periodicCharges.length} cobrança(s)</span><button type="button" className="button button-small button-secondary" onClick={() => update('periodicCharges', [...form.periodicCharges, { key: rowKey(), description: '', amount: '', startPeriod: '', endPeriod: '', frequencyMonths: '1' }])}><AppIcon icon={Plus} size={16} />Adicionar cobrança</button></div>
-        {form.periodicCharges.length === 0 && <div className="compact-empty-state"><strong>Nenhuma cobrança configurada</strong><span>Adicione somente valores que saem do caixa durante o contrato.</span></div>}
-        <div className="repeat-list">
-          {form.periodicCharges.map((row) => (
-            <article className="repeat-row repeat-row-charge charge-plan" key={row.key}>
-              <label className="field"><span>Descrição</span><input value={row.description} placeholder="Seguro" onChange={(event) => update('periodicCharges', updateRow<PeriodicChargeRow>(form.periodicCharges, row.key, { description: event.target.value }))} /></label>
-              <CurrencyInput label="Valor" value={row.amount} onChange={(amount) => update('periodicCharges', updateRow<PeriodicChargeRow>(form.periodicCharges, row.key, { amount }))} />
-              <Input label="Início" value={row.startPeriod} onChange={(startPeriod) => update('periodicCharges', updateRow<PeriodicChargeRow>(form.periodicCharges, row.key, { startPeriod }))} />
-              <Input label="Fim (opcional)" value={row.endPeriod} onChange={(endPeriod) => update('periodicCharges', updateRow<PeriodicChargeRow>(form.periodicCharges, row.key, { endPeriod }))} />
-              <Input label="Frequência" value={row.frequencyMonths} onChange={(frequencyMonths) => update('periodicCharges', updateRow<PeriodicChargeRow>(form.periodicCharges, row.key, { frequencyMonths }))} />
-              <button type="button" className="button button-small button-danger" onClick={() => update('periodicCharges', form.periodicCharges.filter((item) => item.key !== row.key))}><AppIcon icon={Trash2} size={16} />Remover</button>
-            </article>
-          ))}
-        </div>
-      </fieldset>}
 
       <div className="form-actions financing-form-actions"><span>Salve para atualizar o resumo e as análises com estes valores.</span><button className="button button-primary" type="submit"><AppIcon icon={Calculator} size={16} />Salvar e calcular financiamento</button></div>
     </form>

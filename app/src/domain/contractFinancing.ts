@@ -8,6 +8,7 @@ import {
   type ExtraPaymentSchedule,
   type FinancedAmountInput,
   type PeriodicCharge,
+  type PriceScheduleEntry,
   type PriceStrategyComparison,
 } from './financing'
 
@@ -69,29 +70,29 @@ export interface ContractFinancingResult {
 
 const dayMs = 86_400_000
 
-function roundMoney(value: number): number {
+export function roundMoney(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100
 }
 
-function isMoney(value: number, positive = false): boolean {
+export function isMoney(value: number, positive = false): boolean {
   return Number.isFinite(value)
     && Math.abs(value * 100) <= Number.MAX_SAFE_INTEGER
     && (positive ? value > 0 : value >= 0)
 }
 
-function readDate(value: string): number {
-  if (typeof value !== 'string' || !/^(?:19|20|21)\d{2}-\d{2}-\d{2}$/.test(value)) {
-    throw new Error('Informe uma data válida para a CCB.')
+export function financingDateTimestamp(value: string): number {
+  if (typeof value !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) {
+    throw new Error('Informe uma data válida para o financiamento.')
   }
   const timestamp = Date.parse(value)
   if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString().slice(0, 10) !== value) {
-    throw new Error('Informe uma data válida para a CCB.')
+    throw new Error('Informe uma data válida para o financiamento.')
   }
   return timestamp
 }
 
 export function contractDueDate(firstDueDate: string, period: number): string {
-  const first = new Date(readDate(firstDueDate))
+  const first = new Date(financingDateTimestamp(firstDueDate))
   const year = first.getUTCFullYear()
   const month = first.getUTCMonth() + period - 1
   const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
@@ -101,7 +102,7 @@ export function contractDueDate(firstDueDate: string, period: number): string {
 
 type SeparateCharge = PeriodicCharge & { readonly creditLinked: boolean }
 
-function toPeriodicCharges(expenses: readonly ContractExpense[]): SeparateCharge[] {
+export function toPeriodicCharges(expenses: readonly ContractExpense[]): SeparateCharge[] {
   return expenses.flatMap((expense) => expense.payment === 'during' ? [{
     amount: expense.amount,
     description: expense.description?.trim() || contractExpenseLabels[expense.category],
@@ -136,24 +137,15 @@ export function validateContractFinancing(input: ContractFinancingInput): void {
       throw new Error('Informe um CET válido e não negativo.')
     }
   }
-  const release = contract.releaseDate === undefined ? undefined : readDate(contract.releaseDate)
-  const due = contract.firstDueDate === undefined ? undefined : readDate(contract.firstDueDate)
+  const release = contract.releaseDate === undefined ? undefined : financingDateTimestamp(contract.releaseDate)
+  const due = contract.firstDueDate === undefined ? undefined : financingDateTimestamp(contract.firstDueDate)
   if (release !== undefined && due !== undefined && release >= due) {
     throw new Error('O primeiro vencimento deve ocorrer depois da data de liberação.')
   }
-  for (const expense of contract.expenses as readonly ContractExpense[]) {
-    if (!expense || !Object.hasOwn(contractExpenseLabels, expense.category)
-      || !isMoney(expense.amount, true)
-      || (expense.description !== undefined && typeof expense.description !== 'string')) {
-      throw new Error('Informe uma categoria e um valor positivo para cada despesa.')
-    }
-    if (expense.payment === 'financed') continue
-    if ((expense.payment !== 'upfront' && expense.payment !== 'during') || typeof expense.creditLinked !== 'boolean') {
-      throw new Error('Informe a forma de pagamento e o vínculo com o crédito para cada despesa.')
-    }
-    if (expense.payment === 'during' && (
-      expense.startPeriod > termMonths || (expense.endPeriod ?? termMonths) > termMonths
-    )) throw new Error('A cobrança deve ocorrer dentro do prazo contratado.')
+  validateFinancingExpenses(contract.expenses)
+  if (contract.expenses.some((expense) => expense.payment === 'during'
+    && (expense.startPeriod > termMonths || (expense.endPeriod ?? termMonths) > termMonths))) {
+    throw new Error('A cobrança deve ocorrer dentro do prazo contratado.')
   }
   const issues = validatePriceFinancingScenarioInput({
     principal: contract.principal,
@@ -164,6 +156,20 @@ export function validateContractFinancing(input: ContractFinancingInput): void {
     periodicCharges: toPeriodicCharges(contract.expenses),
   })
   if (issues.length > 0) throw new Error(issues.map((issue) => issue.message).join('; '))
+}
+
+export function validateFinancingExpenses(expenses: readonly ContractExpense[]): void {
+  for (const expense of expenses) {
+    if (!expense || !Object.hasOwn(contractExpenseLabels, expense.category)
+      || !isMoney(expense.amount, true)
+      || (expense.description !== undefined && typeof expense.description !== 'string')) {
+      throw new Error('Informe uma categoria e um valor positivo para cada despesa.')
+    }
+    if (expense.payment === 'financed') continue
+    if ((expense.payment !== 'upfront' && expense.payment !== 'during') || typeof expense.creditLinked !== 'boolean') {
+      throw new Error('Informe a forma de pagamento e o vínculo com o crédito para cada despesa.')
+    }
+  }
 }
 
 function calibrateRate(principal: number, payment: number, termMonths: number): number {
@@ -178,31 +184,30 @@ function calibrateRate(principal: number, payment: number, termMonths: number): 
   return (low + high) / 2
 }
 
-function expenseTotal(expenses: readonly ContractExpense[], payment: ContractExpense['payment']): number {
+export function expenseTotal(expenses: readonly ContractExpense[], payment: ContractExpense['payment']): number {
   return expenses.reduce((total, item) => total + (item.payment === payment ? item.amount : 0), 0)
 }
 
-function estimateAnnualCet(
-  contract: ContractInput,
-  termMonths: number,
-  charges: readonly SeparateCharge[],
+export function estimateAnnualFinancingCet(
+  netCredit: number,
+  releaseDate: string,
+  firstDueDate: string,
+  schedule: readonly Pick<PriceScheduleEntry, 'period' | 'contractualPayment'>[],
+  expenses: readonly ContractExpense[],
 ): number | null {
-  if (contract.releaseDate === undefined || contract.firstDueDate === undefined) return null
-  const net = contract.netCredit - contract.expenses.reduce((total, item) => (
+  const net = netCredit - expenses.reduce((total, item) => (
     item.payment === 'upfront' && item.creditLinked ? total + item.amount : total
   ), 0)
   if (net <= 0) return null
-  const releasedAt = readDate(contract.releaseDate)
-  const firstDueDate = contract.firstDueDate
-  const flows = Array.from({ length: termMonths }, (_, index) => {
-    const period = index + 1
+  const releasedAt = financingDateTimestamp(releaseDate)
+  const charges = toPeriodicCharges(expenses).filter((charge) => charge.creditLinked)
+  const flows = schedule.map(({ period, contractualPayment }) => {
     const dueAt = Date.parse(contractDueDate(firstDueDate, period))
     const amount = charges.reduce((total, charge) => (
-      charge.creditLinked && period >= charge.startPeriod
-        && period <= (charge.endPeriod ?? termMonths)
+      period >= charge.startPeriod && period <= (charge.endPeriod ?? schedule.length)
         && (period - charge.startPeriod) % charge.frequencyMonths === 0
         ? total + charge.amount : total
-    ), contract.payment)
+    ), contractualPayment)
     return { amount, years: (dueAt - releasedAt) / (365 * dayMs) }
   })
   const balance = (logGrowth: number) => flows.reduce(
@@ -230,22 +235,25 @@ export function calculateContractFinancing(input: ContractFinancingInput): Contr
   const financedCosts = roundMoney(expenseTotal(contract.expenses, 'financed'))
   const charges = toPeriodicCharges(contract.expenses)
   const monthlyRate = calibrateRate(contract.principal, contract.payment, termMonths)
+  const comparison = comparePriceStrategies({
+    principal: contract.principal,
+    termMonths,
+    rate: { value: monthlyRate, periodicity: 'monthly' },
+    fixedContractPayment: contract.payment,
+    extraPaymentSchedule,
+    periodicCharges: charges,
+  })
   return {
     contract,
-    comparison: comparePriceStrategies({
-      principal: contract.principal,
-      termMonths,
-      rate: { value: monthlyRate, periodicity: 'monthly' },
-      fixedContractPayment: contract.payment,
-      extraPaymentSchedule,
-      periodicCharges: charges,
-    }),
+    comparison,
     composedNetCredit: purchase.price === undefined
       ? null : roundMoney(purchase.price - downPayment - tradeInValue),
     composedPrincipal: roundMoney(contract.netCredit + financedCosts),
     financedCosts,
     modeledPayment: calculateInitialPayment(contract.principal, calculateMonthlyEffectiveRate(rate), termMonths),
-    estimatedAnnualCet: estimateAnnualCet(contract, termMonths, charges),
+    estimatedAnnualCet: contract.releaseDate && contract.firstDueDate
+      ? estimateAnnualFinancingCet(contract.netCredit, contract.releaseDate, contract.firstDueDate, comparison.none.schedule, contract.expenses)
+      : null,
     upfrontExpenses: roundMoney(expenseTotal(contract.expenses, 'upfront')),
     downPayment,
     tradeInValue,

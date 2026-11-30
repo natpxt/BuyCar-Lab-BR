@@ -170,10 +170,10 @@ function AmortizationTable({ result }: {
   const [end, setEnd] = useState('')
   const displayed = getStrategyScenario(result.comparison, scenario)
   const { schedule } = displayed
-  const contract = result.contract && {
-    firstDueDate: result.contract.contract.firstDueDate,
+  const contract = (result.simulation || result.contract) && {
+    firstDueDate: result.simulation?.calendar.firstDueDate ?? result.contract?.contract.firstDueDate,
     months: displayed.effectiveTermMonths,
-    paymentEstimated: displayed.totalExtraPayments > 0,
+    paymentEstimated: Boolean(result.simulation) || displayed.totalExtraPayments > 0,
   }
   const range: ScheduleRange = { start: boundary(start), end: boundary(end) }
   const annualSchedule = useMemo(
@@ -225,7 +225,9 @@ function AmortizationTable({ result }: {
         </div>
       </div>
       {table.error && <div className="alert alert-error">{table.error}</div>}
-      {contract && <p className="field-help">{contract.paymentEstimated
+      {contract && <p className="field-help">{result.simulation
+        ? 'Prestações, juros e saldos estimados pela simulação PRICE.'
+        : contract.paymentEstimated
         ? 'As prestações, os juros e os saldos deste cenário com aportes são estimativas.'
         : 'Prestação da CCB. Juros, amortização e saldos são estimativas.'}</p>}
       {!table.error && (

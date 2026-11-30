@@ -103,6 +103,49 @@ function createPopulatedState() {
 }
 
 describe('persistência local', () => {
+  it('reabre a projeção com IOF automático e mantém as datas assumidas ao recalcular', () => {
+    const storage = new MemoryStorage()
+    const input: CandidateFinancingInput = {
+      purchase: { price: 118000, additionalDownPayment: 44000 },
+      rate: { value: 0.0155, periodicity: 'monthly' },
+      termMonths: 60,
+      strategy: 'none',
+      simulation: {
+        referenceDate: '2026-11-18', iof: { mode: 'estimate', payment: 'financed' },
+        expenses: [{ category: 'fee', amount: 1516.54, payment: 'financed' }],
+        absentCosts: [], interestEstimated: false,
+      },
+    }
+    const state = setCandidateFinancing(createPopulatedState(), 'candidate-1', input)
+    saveAppState(storage, state)
+    const reloaded = loadAppState(storage)
+    expect(reloaded.financingByCandidateId['candidate-1']).toEqual(input)
+    const result = calculateCandidateFinancing(reloaded, 'candidate-1')
+    expect(result.simulation?.calendar.firstDueDate).toBe('2026-12-18')
+    expect(result.selectedScenario.initialPayment.toFixed(2)).toBe('2004.42')
+  })
+
+  it('rejeita configurações de projeção incompletas ou que o cronograma não consegue calcular', () => {
+    const base: CandidateFinancingInput = {
+      purchase: { price: 10000 }, rate: { value: 0.01, periodicity: 'monthly' },
+      termMonths: 60, strategy: 'none',
+      simulation: {
+        referenceDate: '2026-11-18', iof: { mode: 'estimate', payment: 'financed' },
+        expenses: [], absentCosts: [], interestEstimated: false,
+      },
+    }
+    const storage = new MemoryStorage()
+    const state = setCandidateFinancing(createPopulatedState(), 'candidate-1', base)
+    saveAppState(storage, state)
+    const serialized = JSON.parse(storage.getItem(APP_STATE_STORAGE_KEY)!)
+    delete serialized.state.financingByCandidateId['candidate-1'].strategy
+    storage.setItem(APP_STATE_STORAGE_KEY, JSON.stringify(serialized))
+    expect(() => loadAppState(storage)).toThrow(AppPersistenceError)
+    expect(() => setCandidateFinancing(state, 'candidate-1', {
+      ...base, rate: { value: 1, periodicity: 'monthly' },
+    })).toThrow(/cronograma|schedule/)
+  })
+
   it('recupera a CCB no modo visitante e recalcula pela parcela oficial', () => {
     const storage = new MemoryStorage()
     const input: CandidateFinancingInput = {

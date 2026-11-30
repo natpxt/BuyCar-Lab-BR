@@ -4,7 +4,7 @@
 
 > Documento: APPLICATION_GUIDE
 >
-> Revisão do documento: 1.1.0
+> Revisão do documento: 1.2.0
 >
 > Aplicação descrita: 1.4.1 (base auditada 1.1.0 + adendos)
 >
@@ -362,17 +362,17 @@ Totais recebem tratamento próprio, mas são calculados pelo mesmo domínio de T
 
 A área Financiamento trabalha com **uma opção por vez**. A seleção é persistida em `selectedFinancingCandidateId`, e cada opção pode ter uma configuração em `financingByCandidateId`.
 
-### Conferir com a CCB
+### Simular antes da contratação
 
-Escolha **Conferir com a CCB** para um contrato com parcelas mensais fixas e preencha os juros remuneratórios, o crédito líquido, o principal, a prestação e o prazo conforme o documento. Informe os CETs do banco nos campos próprios. Datas de liberação e primeiro vencimento permitem estimar o CET anual pelo calendário. Com apenas o primeiro vencimento, a tabela mostra as datas e o CET estimado fica indisponível.
+Escolha o veículo e revise os campos obrigatórios: preço ou valor a financiar antes dos encargos, taxa efetiva de juros e prazo. Você pode usar uma taxa da proposta ou marcar que está usando uma estimativa própria. As datas são opcionais. O resumo mostra as datas assumidas quando não foram informadas.
 
-Em **Despesas da compra e do crédito**, informe cada valor uma vez. Se o custo já compõe o principal, marque **Financiada**. Use **À vista**, **Cobrança única** ou **Cobrança recorrente** para desembolsos separados. Marque o vínculo com o crédito caso a despesa paga à parte integre o fluxo de CET. Informe o IOF em reais conforme o documento. Confira a entrada em dinheiro e o valor de troca em campos distintos.
+Em **IOF**, deixe marcada a estimativa ou escolha informar o valor manual ou desativar. Se houver IOF, selecione pagamento financiado ou à vista. Em **Despesas da compra e do crédito**, adicione cada valor uma vez e indique a forma de pagamento. Marque quais despesas pagas à parte são vinculadas ao crédito. Use as opções **Sem tarifa**, **Sem registro do contrato** e **Sem seguro** quando souber que não serão cobrados. Os custos a confirmar deixam a projeção e o CET parciais.
 
-Ao salvar, o resumo apresenta os valores da CCB e os calculados, com as diferenças em reais. O cronograma sem aportes usa a prestação informada. As estratégias de aporte estimam os efeitos sobre a dívida, e a tabela e o CSV indicam vencimentos e a origem dos valores. Parcelas variáveis e balões exigem um cronograma próprio. A garagem grava os dados de entrada, incluindo a CCB, e recalcula os resultados ao abrir.
+Clique em **Salvar e calcular financiamento** para atualizar o resumo, o cronograma PRICE, os gráficos e as estratégias de aporte. A tabela e o CSV mostram os vencimentos estimados no calendário. Cobranças programadas durante o financiamento entram até a quitação. Ao abrir um financiamento da versão anterior, os resultados salvos continuam visíveis. Revise os dados reaproveitados e salve para aplicar o novo cálculo. Se o IOF já fizer parte de um custo antigo lançado em bloco, discrimine esse custo antes de acrescentar um IOF separado.
 
 ### 9.1 Dados de compra e valor financiado
 
-Na **Simulação simples**, se o preço estiver presente:
+Se a pessoa escolher usar o preço do veículo:
 
 ```text
 valorFinanciado = max(
@@ -384,7 +384,7 @@ valorFinanciado = max(
 )
 ```
 
-Campos opcionais ausentes valem zero. O valor manual é ignorado quando existe preço válido. Sem preço, `manualAmount` é obrigatório e vira o principal. Para salvar uma simulação PRICE, o resultado precisa ser maior que zero. A camada de aplicação registra se o valor veio do cálculo ou do fallback manual, mas a UI da v1.1.0 não exibe esse rótulo de origem.
+Se a pessoa escolher usar o valor a financiar antes dos encargos, esse valor é a base. Entrada e troca preenchidas nesse modo entram no resumo da aquisição. Encargos financiados são somados à base para formar o principal. O crédito para a compra precisa ser positivo.
 
 ### 9.2 Taxas
 
@@ -935,3 +935,4 @@ Futuras alterações não devem quebrar estas regras confirmadas:
 | 1.0.9 | 1.4.0 local | 2026-10-12 | Registra consulta antes da edição, prévia da foto, confirmação do salvamento e miniatura corrigida. |
 | 1.0.10 | 1.4.0 | 2026-10-12 | Promove o comportamento da conta à release oficial. |
 | 1.1.0 | 1.4.1 | 2026-11-30 | Registra os modos de financiamento, o resumo da CCB, os vencimentos e o ajuste na detecção de conflitos JSONB. |
+| 1.2.0 | Projeção unificada | 2026-11-30 | Descreve o formulário único, o IOF automático ou manual e os resultados com premissas e despesas pendentes. |

@@ -14,29 +14,22 @@ const manualFinancing: CandidateFinancingInput = {
 }
 
 describe('formulário de financiamento', () => {
-  it('abre uma simulação antiga no modo simples e exige os juros da CCB ao trocar de modo', () => {
+  it('abre uma simulação antiga sem acrescentar IOF automaticamente', () => {
     const form = createFinancingFormState(manualFinancing)
-    expect(form.mode).toBe('simple')
-    expect(form.contract.ratePercent).toBe('')
-    expect(buildFinancingFromForm(form).contract).toBeUndefined()
+    expect(form.simulation.iofMode).toBe('none')
+    expect(buildFinancingFromForm(form).simulation?.iof).toEqual({ mode: 'none' })
   })
 
-  it('guarda juros, CET e despesas da CCB em campos separados', () => {
-    const form = createFinancingFormState(manualFinancing)
+  it('guarda juros, datas e despesas sem exigir dados oficiais do contrato', () => {
+    const form = createFinancingFormState(undefined, 118000, '2026-11-18')
     const financing = buildFinancingFromForm({
       ...form,
-      mode: 'contract',
       price: '118000',
       additionalDownPayment: '44000',
+      ratePercent: '1,55',
       termMonths: '60',
-      contract: {
-        ...form.contract,
-        ratePercent: '1,55',
-        monthlyCetPercent: '1,73',
-        annualCetPercent: '23,21',
-        netCredit: '74000',
-        principal: '77993,19',
-        officialPayment: '2004,27',
+      simulation: {
+        ...form.simulation,
         firstDueDate: '2026-12-18',
         expenses: [{
           key: 'charge', category: 'fee', description: '', amount: '10',
@@ -45,11 +38,12 @@ describe('formulário de financiamento', () => {
       },
     })
     expect(financing.rate).toEqual({ value: 0.0155, periodicity: 'monthly' })
-    expect(financing.contract).toMatchObject({
-      reportedMonthlyCet: 0.0173, reportedAnnualCet: 0.2321,
+    expect(financing.simulation).toMatchObject({
+      iof: { mode: 'estimate', payment: 'financed' },
+      referenceDate: '2026-11-18',
       expenses: [{ payment: 'during', startPeriod: 2, endPeriod: 2 }],
     })
-    expect(createFinancingFormState(financing).contract.expenses[0].payment).toBe('once')
+    expect(createFinancingFormState(financing).simulation.expenses[0].payment).toBe('once')
   })
 
   it('preserva a taxa efetiva no ciclo do formulário ao ler uma CCB persistida com taxa anual', () => {
@@ -59,8 +53,46 @@ describe('formulário de financiamento', () => {
       contract: { netCredit: 74000, principal: 77993.19, payment: 2800, expenses: [] },
     }
     const roundTrip = buildFinancingFromForm(createFinancingFormState(financing))
-    expect(roundTrip.rate.periodicity).toBe('monthly')
-    expect(roundTrip.rate.value).toBeCloseTo(Math.expm1(Math.log1p(0.24) / 12), 12)
+    expect(roundTrip.rate).toEqual({ value: 0.24, periodicity: 'annual' })
+    expect(roundTrip.purchase.manualAmount).toBe(74000)
+    expect(roundTrip.contract).toEqual(financing.contract)
+  })
+
+  it('mantém o crédito líquido registrado quando a composição da CCB antiga diverge', () => {
+    const legacy: CandidateFinancingInput = {
+      ...manualFinancing,
+      purchase: { price: 100000, additionalDownPayment: 40000 },
+      contract: { netCredit: 55000, principal: 56000, payment: 1800,
+        expenses: [{ category: 'fee', payment: 'financed', amount: 1000 }] },
+    }
+    const form = createFinancingFormState(legacy)
+    expect(form.purchaseInput).toBe('credit')
+    expect(form.price).toBe('100000')
+    expect(buildFinancingFromForm(form).purchase).toEqual({ manualAmount: 55000, additionalDownPayment: 40000 })
+  })
+
+  it('leva custos antigos ao formulário e pede revisão antes de estimar o IOF', () => {
+    const legacy = { ...manualFinancing, purchase: { price: 95000, financedCosts: 2000 } }
+    const form = createFinancingFormState(legacy)
+    expect(form.simulation.expenses[0]).toMatchObject({ amount: '2000', mayIncludeIof: true })
+    expect(() => buildFinancingFromForm({
+      ...form, simulation: { ...form.simulation, iofMode: 'estimate' },
+    })).toThrow(/IOF/)
+    const checked = buildFinancingFromForm({
+      ...form, simulation: { ...form.simulation, iofMode: 'estimate', iofExclusionConfirmed: true },
+    })
+    expect(checked.simulation?.expenses[0].mayIncludeIof).toBeUndefined()
+    expect(checked.purchase.financedCosts).toBeUndefined()
+  })
+
+  it('transporta o IOF identificado na CCB gravada como valor manual', () => {
+    const form = createFinancingFormState({
+      ...manualFinancing,
+      contract: { netCredit: 74000, principal: 77993.19, payment: 2004.27,
+        expenses: [{ category: 'iof', payment: 'financed', amount: 2476.65 }] },
+    })
+    expect(buildFinancingFromForm(form).simulation?.iof).toEqual({ mode: 'manual', payment: 'financed', amount: 2476.65 })
+    expect(form.simulation.expenses).toEqual([])
   })
 
   it('constrói entradas completas com porcentagem legível', () => {
@@ -69,7 +101,6 @@ describe('formulário de financiamento', () => {
       price: '120.000',
       tradeInValue: '40.000',
       additionalDownPayment: '10.000',
-      financedCosts: '2.000',
       ratePercent: '1,7',
       termMonths: '48',
       strategy: 'reduceTerm' as const,
@@ -79,14 +110,12 @@ describe('formulário de financiamento', () => {
       recurringStartPeriod: '2',
       recurringEndPeriod: '',
       recurringFrequencyMonths: '2',
-      periodicCharges: [{
-        key: 'charge',
-        description: 'Seguro',
-        amount: '50',
-        startPeriod: '1',
-        endPeriod: '12',
-        frequencyMonths: '1',
-      }],
+      simulation: {
+        ...createFinancingFormState().simulation,
+        expenses: [{ key: 'charge', category: 'insurance', description: 'Seguro',
+          amount: '50', payment: 'recurring', creditLinked: true,
+          startPeriod: '1', endPeriod: '12', frequencyMonths: '1' }] as const,
+      },
     }
     const financing = buildFinancingFromForm(form)
     expect(financing.purchase.price).toBe(120_000)
@@ -97,13 +126,14 @@ describe('formulário de financiamento', () => {
       period: 3,
     })
     expect(financing.extraPaymentSchedule?.recurring?.endPeriod).toBeUndefined()
-    expect(financing.periodicCharges?.[0].description).toBe('Seguro')
+    expect(financing.simulation?.expenses[0].description).toBe('Seguro')
   })
 
   it('usa valor manual somente quando o preço não está disponível', () => {
     const financing = buildFinancingFromForm({
       ...createFinancingFormState(),
       price: '',
+      purchaseInput: 'credit',
       manualAmount: '80.000',
       ratePercent: '1',
       termMonths: '24',
@@ -135,6 +165,13 @@ describe('formulário de financiamento', () => {
       amount: 80_000,
       source: 'manual',
     })
+  })
+
+  it('não ativa custos que o cálculo anterior ignorava no fallback manual', () => {
+    const form = createFinancingFormState({
+      ...manualFinancing, purchase: { manualAmount: 80000, financedCosts: 1000 },
+    })
+    expect(buildFinancingFromForm(form).simulation?.expenses).toEqual([])
   })
 
   it('rejeita substituição manual sem aporte recorrente', () => {

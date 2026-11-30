@@ -1,5 +1,6 @@
 import type { CandidateFinancingInput } from '../application/appState'
-import { buildContractFromForm, createContractFormState, type ContractFormState } from './contractFinancingForm'
+import { roundMoney, type ContractInput } from '../domain/contractFinancing'
+import { buildSimulationDetails, createSimulationFormDetails, type SimulationFormDetails } from './simulationFormDetails'
 import type {
   EffectiveRatePeriodicity,
   ExtraPaymentStrategy,
@@ -24,22 +25,13 @@ export interface ManualReplacementRow {
   readonly period: string
 }
 
-export interface PeriodicChargeRow {
-  readonly key: string
-  readonly description: string
-  readonly amount: string
-  readonly startPeriod: string
-  readonly endPeriod: string
-  readonly frequencyMonths: string
-}
-
 export interface FinancingFormState {
-  readonly mode: 'simple' | 'contract'
-  readonly contract: ContractFormState
+  readonly purchaseInput: 'price' | 'credit'
+  readonly simulation: SimulationFormDetails
+  readonly previousContract?: ContractInput
   readonly price: string
   readonly tradeInValue: string
   readonly additionalDownPayment: string
-  readonly financedCosts: string
   readonly manualAmount: string
   readonly ratePercent: string
   readonly ratePeriodicity: EffectiveRatePeriodicity
@@ -52,17 +44,23 @@ export interface FinancingFormState {
   readonly recurringEndPeriod: string
   readonly recurringFrequencyMonths: string
   readonly manualReplacements: readonly ManualReplacementRow[]
-  readonly periodicCharges: readonly PeriodicChargeRow[]
 }
 
 export function createFinancingFormState(
   financing?: CandidateFinancingInput,
   suggestedPrice?: number,
+  referenceDate?: string,
 ): FinancingFormState {
   const recurring = financing?.extraPaymentSchedule?.recurring
+  const purchase = financing?.purchase
+  const previousContract = financing?.simulation ? undefined : financing?.contract
+  const useRecordedCredit = previousContract && purchase?.price !== undefined
+    && roundMoney(purchase.price - (purchase.additionalDownPayment ?? 0) - (purchase.tradeInValue ?? 0))
+      !== roundMoney(previousContract.netCredit)
   return {
-    mode: financing?.contract ? 'contract' : 'simple',
-    contract: createContractFormState(financing),
+    purchaseInput: financing && (purchase?.price === undefined || useRecordedCredit) ? 'credit' : 'price',
+    simulation: createSimulationFormDetails(financing, referenceDate),
+    previousContract: financing?.contract,
     price: numberToInput(
       financing === undefined ? suggestedPrice : financing.purchase.price,
     ),
@@ -70,8 +68,7 @@ export function createFinancingFormState(
     additionalDownPayment: numberToInput(
       financing?.purchase.additionalDownPayment,
     ),
-    financedCosts: numberToInput(financing?.purchase.financedCosts),
-    manualAmount: numberToInput(financing?.purchase.manualAmount),
+    manualAmount: numberToInput(previousContract?.netCredit ?? purchase?.manualAmount),
     ratePercent: financing
       ? decimalToPercentageInput(financing.rate.value)
       : '',
@@ -98,37 +95,25 @@ export function createFinancingFormState(
           period: numberToInput(replacement.period),
         }),
       ) ?? [],
-    periodicCharges: financing?.periodicCharges?.map((charge, index) => ({
-      key: `charge-${index}`,
-      description: charge.description,
-      amount: numberToInput(charge.amount),
-      startPeriod: numberToInput(charge.startPeriod),
-      endPeriod: numberToInput(charge.endPeriod),
-      frequencyMonths: numberToInput(charge.frequencyMonths),
-    })) ?? [],
   }
 }
 
 export function buildFinancingFromForm(
   form: FinancingFormState,
 ): CandidateFinancingInput {
-  const price = parseOptionalPtBrNumber(form.price, 'Preço')
-  const isContract = form.mode === 'contract'
-  const purchase = isContract
-    ? {
-        price,
-        tradeInValue: parseOptionalPtBrNumber(form.tradeInValue, 'Valor de troca'),
-        additionalDownPayment: parseOptionalPtBrNumber(form.additionalDownPayment, 'Entrada em dinheiro'),
-      }
-    : price === undefined
+  const purchase = form.purchaseInput === 'credit'
     ? {
         manualAmount: parsePtBrNumber(
           form.manualAmount,
-          'Valor financiado manual',
+          'Valor a financiar antes dos encargos',
         ),
+        ...(form.additionalDownPayment.trim() && {
+          additionalDownPayment: parsePtBrNumber(form.additionalDownPayment, 'Entrada em dinheiro'),
+        }),
+        ...(form.tradeInValue.trim() && { tradeInValue: parsePtBrNumber(form.tradeInValue, 'Valor de troca') }),
       }
     : {
-        price,
+        price: parsePtBrNumber(form.price, 'Preço do veículo'),
         tradeInValue: parseOptionalPtBrNumber(
           form.tradeInValue,
           'Valor de troca',
@@ -136,10 +121,6 @@ export function buildFinancingFromForm(
         additionalDownPayment: parseOptionalPtBrNumber(
           form.additionalDownPayment,
           'Entrada adicional',
-        ),
-        financedCosts: parseOptionalPtBrNumber(
-          form.financedCosts,
-          'Custos financiados',
         ),
       }
   const oneTime = form.oneTimePayments.map((payment) => ({
@@ -203,10 +184,8 @@ export function buildFinancingFromForm(
   return {
     purchase,
     rate: {
-      value: isContract
-        ? percentageInputToDecimal(form.contract.ratePercent, 'Juros remuneratórios mensais')
-        : percentageInputToDecimal(form.ratePercent, 'Taxa efetiva'),
-      periodicity: isContract ? 'monthly' : form.ratePeriodicity,
+      value: percentageInputToDecimal(form.ratePercent, 'Taxa efetiva de juros'),
+      periodicity: form.ratePeriodicity,
     },
     termMonths: parsePtBrNumber(form.termMonths, 'Prazo'),
     strategy: form.strategy,
@@ -215,24 +194,7 @@ export function buildFinancingFromForm(
       || recurring !== undefined
       ? { oneTime, recurring, manualReplacements }
       : undefined,
-    ...(isContract && { contract: buildContractFromForm(form.contract) }),
-    periodicCharges: !isContract && form.periodicCharges.length > 0
-      ? form.periodicCharges.map((charge) => ({
-          description: charge.description.trim(),
-          amount: parsePtBrNumber(charge.amount, 'Valor da cobrança'),
-          startPeriod: parsePtBrNumber(
-            charge.startPeriod,
-            'Período inicial da cobrança',
-          ),
-          endPeriod: parseOptionalPtBrNumber(
-            charge.endPeriod,
-            'Período final da cobrança',
-          ),
-          frequencyMonths: parsePtBrNumber(
-            charge.frequencyMonths,
-            'Frequência da cobrança',
-          ),
-        }))
-      : undefined,
+    simulation: buildSimulationDetails(form.simulation),
+    ...(form.previousContract && { contract: form.previousContract }),
   }
 }

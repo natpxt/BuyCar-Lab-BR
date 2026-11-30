@@ -61,7 +61,7 @@ export function FinancingScreen() {
           <section className="financing-config-zone">
             <div className="financing-config-column">
               <div className="dashboard-section-heading">
-                <div><h2>Monte seu contrato</h2></div>
+                <div><h2>Monte sua simulação</h2></div>
               </div>
               {!initialValue && <div className="alert alert-info">Financiamento ainda não configurado. Preencha as entradas abaixo para gerar os resultados.</div>}
               <FinancingForm
