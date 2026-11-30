@@ -1,6 +1,6 @@
 # BuyCar Lab - BR
 
-**Versão oficial: v1.4.1.** [Abrir o aplicativo](https://buy-car-lab-br.vercel.app/).
+**Versão oficial: v1.4.2.** [Abrir o aplicativo](https://buy-car-lab-br.vercel.app/).
 
 Aplicativo para comparar o custo total de propriedade de veículos e analisar financiamentos PRICE. O uso principal é pelo site, sem instalação. Você pode criar uma conta para guardar e sincronizar sua garagem ou continuar sem conta, com dados apenas neste navegador.
 

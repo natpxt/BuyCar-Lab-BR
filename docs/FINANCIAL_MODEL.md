@@ -6,7 +6,7 @@
 >
 > Aplicação auditada: 1.1.0
 >
-> Regra de conferência da CCB incluída na v1.4.1
+> Projeção unificada de financiamento vigente desde a v1.4.2
 >
 > Commit base auditado: 63e48ad
 >
@@ -579,4 +579,4 @@ Estas limitações descrevem a planilha e não são comportamentos desejados par
 | --- | --- | --- | --- |
 | 1.0.0 | 1.1.0 (`63e48ad`) | 2026-10-11 | Início da governança formal; separação entre norma, implementação, roadmap e planilha; consolidação normativa do valor financiado e PRICE; correções de TCO econômico, estratégias, excedentes, correção monetária e classificação do arredondamento. |
 | 1.1.0 | 1.4.1 (conferência da CCB) | 2026-11-30 | Define cronograma de prestação fixa informada, taxa mensal implícita, despesas por forma de pagamento e CET anual por dias corridos. |
-| 1.2.0 | Projeção unificada | 2026-11-30 | Define o cálculo antes da contratação, o IOF pela amortização prevista e o calendário de referência para IOF e CET. |
+| 1.2.0 | 1.4.2 | 2026-11-30 | Define o cálculo antes da contratação, o IOF pela amortização prevista e o calendário de referência para IOF e CET. |
